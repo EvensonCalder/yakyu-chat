@@ -64,10 +64,38 @@
         "expired": "Vistunarskírteini þjónsins er útrunnið. Hafðu samband við kerfisstjóra þjónsins. Ef heimilisfangið er rangt, breyttu þjónsreitnum hér að neðan.",
         "nameMismatch": "Vistunarskírteini þjónsins var gefið út fyrir annað hýsilnafn. Athugaðu þjónsföng hér að neðan eða hafðu samband við kerfisstjóra þjónsins.",
         "untrusted": "Vistunarskírteini þjónsins er sjálfundirritað eða gefið út af óþekktum aðila, þar af leiðandi er ekki hægt að treysta því. Athugaðu þjónsföng eða hafðu samband við kerfisstjóra þjónsins.",
-        "generic": "Ekki tókst að staðfesta öryggisvistunarskírteini þjónsins. Athugaðu þjónsföng hér að neðan eða hafðu samband við kerfisstjóra þjónsins."
+        "generic": "Ekki tókst að staðfesta öryggisvistunarskírteini þjónsins. Athugaðu þjónsföng hér að neðan eða hafðu samband við kerfisstjóra þjónsins.",
+        "retryLeaf": "Þjónninn lagði ekki fram vottorðið sem þú skoðaðir rétt í þessu. Tengstu aftur til að athuga núverandi vottorð.",
+        "changed": "Ekki tókst að staðfesta öryggisvistunarskírteini þjónsins. Athugaðu þjónsföng hér að neðan eða hafðu samband við kerfisstjóra þjónsins."
       }
     },
-    "advancedMode": "Ítarlegur hamur"
+    "advancedMode": "Ítarlegur hamur",
+    "certificate": {
+      "keyChangedTitle": "Lykill netþjónsins hefur breyst",
+      "trustedKey": "Traustur lykill netþjóns",
+      "forgetKey": "Gleyma lykli netþjóns",
+      "mobileIntro": "Berðu SHA-256 fingrafarið saman við fingrafar sem þú færð frá kerfisstjóra netþjónsins eftir traustri leið. Ekki afrita fingrafarið sem birtist hér.",
+      "review": "Fara yfir skírteini",
+      "intro": "Berðu fingrafar lykilsins saman við það sem stjórnandi netþjónsins gaf þér.",
+      "account": "Reikningur",
+      "domain": "Þjónn",
+      "address": "Heimilisfang",
+      "validity": "Gilt frá {{from}} til {{to}}",
+      "fingerprint": "Fingrafar lykils netþjóns (SHA-256)",
+      "paste": "Fingrafar frá kerfisstjóra þjónsins (valfrjálst)",
+      "risk": "Án samanburðar getur sá sem hlerar tenginguna sýnt annan lykil.",
+      "mismatch": "Fingrafarið passar ekki.",
+      "trust": "Treysta og reyna aftur",
+      "cancel": "Hætta við",
+      "changedTitle": "Skírteinið breyttist",
+      "trusted": "Skírteini sem þú treystir",
+      "sent": "Skírteini sem þjónninn sendi",
+      "forget": "Gleyma skírteini",
+      "forgotten": "Næsta innskráning notar venjulegar skírteinisathuganir.",
+      "notReviewable": "Þetta skírteini er útrunnið eða gefið út fyrir annað nafn, því er ekki hægt að treysta því.",
+      "failed": "Ekki tókst að ljúka þessu skrefi: {{error}}"
+    },
+    "browserTlsHint": "Vafrinn þinn stýrir TLS fyrir öruggar WebSocket-tengingar (wss://). Yakyu Chat getur ekki stillt lágmark hér."
   },
   "sidebar": {
     "updateAvailable": "Uppfærsla í boði",
@@ -965,7 +993,9 @@
       "deleteConfirmTitle": "Eyða {{count}} skilaboðum?",
       "deleteConfirmBody": "Þetta mun afturkalla völdu skilaboðin fyrir alla í samtalinu.",
       "deletePartialFailed": "Ekki tókst að eyða {{count}} skilaboðum"
-    }
+    },
+    "originalMessageNotFound": "Upprunalegu skilaboðin fundust ekki",
+    "fileTypeText": "Textaskrá"
   },
   "dates": {
     "today": "Í dag",
@@ -1018,7 +1048,8 @@
       "storage": "Margmiðlunarefni í skyndiminni á þessu tæki og plássið sem það tekur.",
       "updates": "Haltu Yakyu Chat uppfærðu.",
       "mcp": "Stillingar fyrir staðbundnu Claude-brúna.",
-      "advanced": "Forritaraverkfæri og greining."
+      "advanced": "Forritaraverkfæri og greining.",
+      "about": "Útgáfa, smíðaupplýsingar og hjálpartenglar."
     },
     "groups": {
       "general": "Almennt",
@@ -1584,7 +1615,9 @@
       "enable": "Virkja ítarlegan ham",
       "enableDescription": "Sýnir tengingar- og greiningarverkfæri.",
       "disableDescription": "Slökktu á ítarlegum ham til að fela þennan hluta.",
-      "disable": "Slökkva á ítarlegum ham"
+      "disable": "Slökkva á ítarlegum ham",
+      "consoleSettingsLocation": "Kveiktu á ítarlegri stillingu og veldu að sýna stjórnborðið hér eða notaðu skipanavalmyndina.",
+      "minimumLocation": "Lágmarkstengingarstigið birtist á innskráningarskjánum og, eftir innskráningu, undir Tenging í Prófíll › Reikningur."
     },
     "systemTray": {
       "title": "Kerfisbakki",
@@ -1697,7 +1730,7 @@
       "version": "TLS-útgáfa",
       "suite": "Dulkóðunarsamstæða",
       "group": "Lyklaskiptahópur",
-      "identity": "Staðfesting auðkennis þjóns",
+      "identity": "Auðkenni þjóns",
       "identity_verified": "Staðfest",
       "identity_bypassed": "Sniðgengin",
       "identity_unknown": "Ekki tiltækt",
@@ -1705,7 +1738,8 @@
       "retired-draft": "Afturkölluð drög að lyklaskiptum; ekki endilega brotin",
       "prohibited-rc4": "RC4-samstæða bönnuð samkvæmt RFC 7465",
       "hybridNote": "Stig 3 nær yfir lyklaskipti, ekki eftirskammtavottun þjóns.",
-      "reportingOnly": "Stig virkrar tengingar er óháð völdu lágmarki."
+      "reportingOnly": "Stig virkrar tengingar er óháð völdu lágmarki.",
+      "identity_pinned": "Traustur lykill netþjóns"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1719,7 +1753,10 @@
     "company": "Fyrirtæki",
     "email": "Netfang",
     "country": "Land",
-    "saveFieldError": "Ekki tókst að vista prófílreit"
+    "saveFieldError": "Ekki tókst að vista prófílreit",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Treyst skírteini",
+    "trustedCertificateDescription": "Þú treystir þessu þjónsskírteini fyrir {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP stjórnborð",
@@ -1830,7 +1867,9 @@
     "createQuickChat": "Búa til flýtispjall",
     "goTo": "Fara í...",
     "closeModalPanelBlur": "Loka glugga/spjaldi/fjarlægja fókus",
-    "quitApp": "Hætta í forriti"
+    "quitApp": "Hætta í forriti",
+    "closeConversation": "Loka samtali",
+    "togglePin": "Festa eða losa samtal"
   },
   "upload": {
     "attachFile": "Hengja við skrá",
@@ -2325,7 +2364,8 @@
   },
   "preview": {
     "fetchFailed": "Mistókst að sækja forskoðun",
-    "loadFailed": "Mistókst að hlaða forskoðun"
+    "loadFailed": "Mistókst að hlaða forskoðun",
+    "archive": "Safnskrá"
   },
   "download": {
     "failed": "Niðurhal mistókst"
@@ -2339,6 +2379,34 @@
     "description": "Gildir fyrir þennan reikning á þessu tæki.",
     "invalid": "Vistað lágmark er ógilt eða ekki stutt",
     "failureTitle": "Lágmark tengingar ekki uppfyllt",
-    "failureBody": "Engin innskráningargögn voru send. Reyndu aftur eða breyttu þjóninum án þess að breyta lágmarkinu."
+    "failureBody": "Engin innskráningargögn voru send. Reyndu aftur eða breyttu þjóninum án þess að breyta lágmarkinu.",
+    "level1Option": "Stig 1 eða hærra — TLS 1.2+",
+    "level2Option": "Stig 2 eða hærra — TLS 1.3",
+    "level3Option": "Aðeins stig 3 — Blandað TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "Um TLS-stig",
+    "minimumTitle": "Um lágmarksstig",
+    "rule": "Ef þú velur lágmark hindrar Yakyu Chat innskráningu þegar tengingin uppfyllir það ekki.",
+    "scope": "Þessi stig lýsa TLS milli Yakyu Chat og netþjónsins þíns, ekki enda-í-enda dulritun skilaboða eða tengingum milli netþjóna.",
+    "requirements": "Stig 1–3 krefjast staðfests auðkennis netþjóns, samþykktrar dulmálssvítu og samþykktrar aðferðar við lyklaskipti. Traustur lykill fyrir þennan reikning getur staðfest auðkenni netþjónsins.",
+    "requirementsMobile": "Stig 1–3 krefjast staðfests auðkennis netþjóns, samþykktrar dulmálssvítu og samþykktrar aðferðar við lyklaskipti. Traustur lykill fyrir þennan reikning getur staðfest auðkenni netþjónsins. Tengingin verður samt að uppfylla dulkóðunarkröfur stigsins.",
+    "level": "Stig {{level}}",
+    "level1": "TLS 1.2 með hefðbundnum lyklaskiptum.",
+    "level2": "TLS 1.3 með hefðbundnum lyklaskiptum.",
+    "level3": "TLS 1.3 með blönduðum lyklaskiptum sem standast skammtatölvur (hefðbundin og ML-KEM).",
+    "level0": "Stig 0 varar við úreltu reikniriti; ekki er hægt að velja það sem lágmark.",
+    "none": "Heldur venjulegu samkomulagsferli án þess að bæta við kröfu um TLS-stig.",
+    "accept1": "Samþykkir stig 1, 2 og 3.",
+    "accept2": "Samþykkir stig 2 og 3.",
+    "accept3": "Samþykkir aðeins stig 3.",
+    "availability": "Nýir valkostir ráðast af því sem þessi útgáfa forritsins getur framfylgt, ekki af núverandi tengingarstigi."
+  },
+  "pins": {
+    "pinChat": "Festa spjall",
+    "unpinChat": "Losa spjall",
+    "pinRoom": "Festa herbergi",
+    "unpinRoom": "Losa herbergi",
+    "pinned": "Fest"
   }
 }

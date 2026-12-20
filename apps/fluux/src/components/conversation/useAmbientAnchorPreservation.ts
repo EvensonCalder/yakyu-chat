@@ -1,9 +1,9 @@
 // @scope.file app.components.conversation.use_ambient_anchor_preservation
-// @hash sha256:95494f3cb72c8439
-// @ref default app.components.conversation.ambient_anchor_decisions sha256:eb6ec03f7077b37c
+// @hash sha256:5d2dc5fc7e38b1b6
+// @ref default app.components.conversation.ambient_anchor_decisions sha256:2ecfa5c9619b0459
 // @ref default app.components.conversation.scroll_position_model sha256:783a8c0a6cda06fb
 // @ref default app.components.conversation.scroll_position_shadow sha256:880510b33ab813d9
-// @ref default app.scroll.bottom_anchor sha256:c1a94b0374cfeb44
+// @ref default app.scroll.bottom_anchor sha256:61409f7704661f9e
 // React hook preserving a scrolled-up reader's visual anchor across ambient layout mutations (unread divider shifts and out-of-order delayed message insertions into the resident window). Submits low-priority layout-preservation requests so active navigation or entry restores are never superseded.
 
 /**
@@ -15,7 +15,8 @@
  * 2. A delayed arrival — offline replay, gateway/MUC history, the MAM `{ids}` fetch — reaches the
  *    LIVE path carrying an OLD timestamp, so `appendLive` sorts it into the MIDDLE of the resident
  *    array. Landing above the reader it pushes the reading position down by the inserted height:
- *    the reader drifts backwards in time.
+ *    the reader drifts backwards in time. At capacity even an in-order arrival removes content
+ *    above the reader by evicting the oldest row, moving the reading point in the other direction.
  *
  * Nothing else covers case 2. Media-growth compensation is reachable only from `onMediaLoad` and an
  * insertion fires no media event; the new-message effect deliberately does nothing for an incoming

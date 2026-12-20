@@ -1,5 +1,5 @@
 // @scope.file ui.media_display_size
-// @hash sha256:cf2d4d283f716f4d
+// @hash sha256:cbda36d780d22421
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // Pure aspect-ratio-preserving min/max display box mapper shared by ImageAttachment,
 // VideoAttachment, and their deferred/loading/error placeholders so tiny media scales up
@@ -11,6 +11,14 @@ export interface MediaDisplayBounds {
   minHeight: number
   maxHeight: number
   defaultAspectRatio: number
+  /**
+   * Optional upper bound on width for wide images/screenshots (`aspectRatio > 3`).
+   * Expands smoothly from `maxWidth` at 3:1 up to `wideMaxWidth` at 7:1, capped at
+   * the source pixel width so narrow strips do not upscale or shrink on decode.
+   */
+  wideMaxWidth?: number
+  /** Optional relaxed minimum height for wide screenshots so thin banners keep their natural height. */
+  wideMinHeight?: number
 }
 
 export const IMAGE_DISPLAY_BOUNDS: MediaDisplayBounds = {
@@ -19,6 +27,8 @@ export const IMAGE_DISPLAY_BOUNDS: MediaDisplayBounds = {
   minHeight: 80,
   maxHeight: 300,
   defaultAspectRatio: 4 / 3,
+  wideMaxWidth: 640,
+  wideMinHeight: 0,
 }
 
 export const VIDEO_DISPLAY_BOUNDS: MediaDisplayBounds = {
@@ -34,22 +44,29 @@ export interface MediaDisplayBox {
   aspectRatio: number
   /** True when positive intrinsic dimensions were supplied. */
   hasKnownDimensions: boolean
-  /** Mapped target box width in px, guaranteed within `[minWidth, maxWidth]`. */
+  /** Mapped target box width in px, guaranteed within `[minWidth, effectiveMaxWidth]`. */
   widthPx: number
-  /** Mapped target box height in px, guaranteed within `[minHeight, maxHeight]`. */
+  /** Mapped target box height in px, guaranteed within `[minHeightPx, maxHeight]`. */
   heightPx: number
+  /** Effective minimum height CSS floor in px (relaxed for wide screenshots). */
+  minHeightPx: number
+  /** True when wide-screenshot expansion (`aspectRatio > 3` with `wideMaxWidth`) applied. */
+  isWide: boolean
   /** True when clamping an extreme aspect ratio required letterboxing/pillarboxing to satisfy min bounds. */
   isExtremeAspect: boolean
 }
 
 /**
  * Maps intrinsic media dimensions into `[minWidth..maxWidth] x [minHeight..maxHeight]`:
- * 1. Oversized media scales down uniformly to fit inside `maxWidth x maxHeight`.
- * 2. Undersized media scales up uniformly to reach at least `minWidth` and `minHeight`
- *    without exceeding `maxWidth x maxHeight`.
- * 3. Extreme aspect ratios (e.g. 20:1 banners or 1:20 tall strips) clamp the box to
- *    the minimum edge so the hit target stays readable and clickable while `object-contain`
- *    preserves the true aspect ratio without distortion.
+ * 1. Wide screenshots (`aspectRatio > 3` when `bounds.wideMaxWidth` is set) expand
+ *    smoothly up to `wideMaxWidth` (capped at source width) with `wideMinHeight` so
+ *    wide text captures stay readable without shrinking small strips on decode.
+ * 2. Oversized media scales down uniformly to fit inside `effectiveMaxWidth x maxHeight`.
+ * 3. Undersized media scales up uniformly to reach at least `minWidth` and `effectiveMinHeight`
+ *    without exceeding `effectiveMaxWidth x maxHeight`.
+ * 4. Extreme aspect ratios (e.g. 1:20 tall strips) clamp the box to the minimum edge so
+ *    the hit target stays readable and clickable while `object-contain` preserves the true
+ *    aspect ratio without distortion.
  */
 export function computeMediaDisplayBox(
   dims: { width?: number | null; height?: number | null },
@@ -70,25 +87,36 @@ export function computeMediaDisplayBox(
       hasKnownDimensions: false,
       widthPx: Math.round(Math.min(bounds.maxWidth, Math.max(bounds.minWidth, fitW))),
       heightPx: Math.round(Math.min(bounds.maxHeight, Math.max(bounds.minHeight, fitH))),
+      minHeightPx: bounds.minHeight,
+      isWide: false,
       isExtremeAspect: false,
     }
   }
 
   const aspectRatio = rawW / rawH
+  const isWide = bounds.wideMaxWidth !== undefined && aspectRatio > 3
+  const effectiveMaxWidth = isWide
+    ? Math.min(rawW, bounds.wideMaxWidth!, Math.round(bounds.maxWidth + (aspectRatio - 3) * 64))
+    : bounds.maxWidth
+  const effectiveMinWidth = isWide ? Math.min(bounds.minWidth, effectiveMaxWidth) : bounds.minWidth
+  const effectiveMinHeight = isWide && bounds.wideMinHeight !== undefined
+    ? bounds.wideMinHeight
+    : bounds.minHeight
+
   let rw = rawW
   let rh = rawH
 
   // 1. Scale down oversized media proportionally.
-  if (rw > bounds.maxWidth || rh > bounds.maxHeight) {
-    const downScale = Math.min(bounds.maxWidth / rw, bounds.maxHeight / rh)
+  if (rw > effectiveMaxWidth || rh > bounds.maxHeight) {
+    const downScale = Math.min(effectiveMaxWidth / rw, bounds.maxHeight / rh)
     rw *= downScale
     rh *= downScale
   }
 
   // 2. Scale up undersized media proportionally (up to max bounds).
-  if (rw < bounds.minWidth || rh < bounds.minHeight) {
-    const upNeeded = Math.max(bounds.minWidth / rw, bounds.minHeight / rh)
-    const upCap = Math.min(bounds.maxWidth / rw, bounds.maxHeight / rh)
+  if (rw < effectiveMinWidth || rh < effectiveMinHeight) {
+    const upNeeded = Math.max(effectiveMinWidth / rw, effectiveMinHeight / rh)
+    const upCap = Math.min(effectiveMaxWidth / rw, bounds.maxHeight / rh)
     const upScale = Math.min(upNeeded, upCap)
     if (upScale > 1) {
       rw *= upScale
@@ -97,8 +125,8 @@ export function computeMediaDisplayBox(
   }
 
   // 3. Clamp container box to [min, max] for extreme aspect ratios.
-  const widthPx = Math.round(Math.min(bounds.maxWidth, Math.max(bounds.minWidth, rw)))
-  const heightPx = Math.round(Math.min(bounds.maxHeight, Math.max(bounds.minHeight, rh)))
+  const widthPx = Math.round(Math.min(effectiveMaxWidth, Math.max(effectiveMinWidth, rw)))
+  const heightPx = Math.round(Math.min(bounds.maxHeight, Math.max(effectiveMinHeight, rh)))
   const isExtremeAspect = Math.abs(widthPx - rw) > 1 || Math.abs(heightPx - rh) > 1
 
   return {
@@ -106,6 +134,8 @@ export function computeMediaDisplayBox(
     hasKnownDimensions: true,
     widthPx,
     heightPx,
+    minHeightPx: effectiveMinHeight,
+    isWide,
     isExtremeAspect,
   }
 }

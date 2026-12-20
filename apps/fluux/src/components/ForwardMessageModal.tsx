@@ -3,15 +3,15 @@
 // @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
-// @ref default app.hooks.use_keyboard_shortcuts sha256:9fb31aab41ae8e8d
+// @ref default app.hooks.use_keyboard_shortcuts sha256:a3f050a347e26557
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
-// @ref default sdk.core.modules.chat sha256:8ec085f18d48f102
-// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.core.modules.chat sha256:e1707225fd9c57c6
+// @ref default sdk.hooks.use_chat_actions sha256:5005efa911f468a7
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Own the message forwarding modal across 1:1 chats and joined MUC rooms, locking destination kind at selection time and refusing to forward encrypted sources into unencrypted rooms or plaintext fallbacks.
 
 import { useId, useRef, useState } from 'react'

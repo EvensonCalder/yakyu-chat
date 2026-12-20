@@ -3,9 +3,9 @@
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.openpgp.registration sha256:63c9f3c7bb785cb2
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
-// @ref default fluux.core_bridge.adapter.client sha256:b540df130d43e9cb
+// @ref default fluux.core_bridge.adapter.client sha256:658a907317d8e1fe
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // Subscribes to the SDK's e2ee:manager-ready and connection:authenticated signals to register E2EE plugins (OpenPGP) in React effect order after account-scoped settings have rehydrated.
 // Serializes concurrent registration attempts and guards post-registration hooks against account switches or disposal.

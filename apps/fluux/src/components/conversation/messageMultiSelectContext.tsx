@@ -1,7 +1,7 @@
 // @scope.file app.components.conversation.message_multi_select_context
 // @hash sha256:021339ff885c4869
 // @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
-// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
+// @ref default app.hooks.use_close_on_escape sha256:dfdae32e2a1c1ef1
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
 // @ref default app.utils.copy_message_body sha256:989c9103a617269f
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11

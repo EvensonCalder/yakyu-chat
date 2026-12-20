@@ -97,6 +97,7 @@ async fn connect_verified_tls(
         extra_root_certs_der: vec![ca_der.to_vec()],
         tls_insecure: false,
         min_security_level: 0,
+        trust_context: None,
     };
     let transport = NativeTcpTransport::connect(&net_cfg)
         .await
@@ -2201,6 +2202,7 @@ async fn live_verified_tls_and_direct_tls_and_create_room_and_poll_and_blocking_
         extra_root_certs_der: vec![ca_der.clone()],
         tls_insecure: false,
         min_security_level: 0,
+        trust_context: None,
     };
     let mismatch_err = match NativeTcpTransport::connect(&mismatch_cfg).await {
         Ok(_) => panic!("verified TLS with mismatched domain MUST fail closed"),

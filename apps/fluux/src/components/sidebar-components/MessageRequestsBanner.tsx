@@ -3,7 +3,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Display pending stranger message requests above the conversation list and coordinate accept, ignore, and block actions while closing any open read-only preview for the acted-upon JID.
 import { useTranslation } from 'react-i18next'
 import { useEvents, useBlocking, getBareJid } from '@fluux/sdk'

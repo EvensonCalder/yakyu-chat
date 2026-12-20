@@ -55,4 +55,19 @@ describe('estimateRowHeight (structural rows + chrome, no canvas needed)', () =>
     const body = '```\n' + 'x = 1\n'.repeat(100) + '```'
     expect(estimateRowHeight<Msg>(msgItem({ id: '1', body }), CTX)).toBe(500 + 22 + 40)
   })
+  it('standalone Unicode emoji reserves enlarged line box height', () => {
+    expect(estimateRowHeight<Msg>(msgItem({ id: '1', body: '😊' }, { showAvatar: false }), CTX)).toBe(44 + 6)
+  })
+  it.each([':a1135:', ':s11:', ':[s11]:'])('standalone bundled emoji %j reserves unified enlarged glyph height', (body) => {
+    // ceil(16 * 2 * 1.85) = 60px glyph height + 6px continuation chrome
+    expect(estimateRowHeight<Msg>(msgItem({ id: '1', body }, { showAvatar: false }), CTX)).toBe(60 + 6)
+    expect(estimateRowHeight<Msg>(msgItem({ id: '1', body }, { showAvatar: true }), CTX)).toBe(60 + 40)
+  })
+  it('multi-line standalone bundled emoji reserves enlarged lines plus extra bundled glyph height', () => {
+    // 3 enlarged lines (3 * 44 = 132) + extra bundled glyph height (60 - 44 = 16) + 6px chrome
+    expect(estimateRowHeight<Msg>(msgItem({ id: '1', body: '\n\n:s11:' }, { showAvatar: false }), CTX)).toBe(148 + 6)
+  })
+  it.each(['hi :s11:', ':s11: :s12:', ':s99999:', '\\:s11:'])('non-standalone bundled shortcode %j keeps normal row height', (body) => {
+    expect(estimateRowHeight<Msg>(msgItem({ id: '1', body }, { showAvatar: false }), CTX)).toBe(22 + 6)
+  })
 })

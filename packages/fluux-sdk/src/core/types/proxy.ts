@@ -1,5 +1,5 @@
 // @scope.file sdk.core.types.proxy
-// @hash sha256:a5b6a04fa5433a9b
+// @hash sha256:b8edfb93caa08c8e
 // Define the always-on ProxyAdapter and ProxyStartResult contracts used by desktop hosts to bridge xmpp.js WebSockets to native TCP/TLS XMPP connections. Keeps proxy lifecycle decoupled from per-connection DNS/SRV resolution and safe across reconnects.
 
 /**
@@ -64,7 +64,11 @@ export interface ProxyAdapter {
    * Numbered minimums require advertised support and a fresh policy-bound listener.
    * @returns Local WebSocket URL and connection method
    */
-  startProxy(server: string, policy?: { minimumLevel: number }): Promise<ProxyStartResult>
+  startProxy(
+    server: string,
+    policy?: { minimumLevel: number },
+    context?: { account: string; certificateApproval?: string },
+  ): Promise<ProxyStartResult>
 
   /** An adapter must opt in before the SDK delegates a numbered minimum. */
   supportsMinimumConnectionLevel?: boolean
@@ -88,7 +92,7 @@ export interface TlsAlgorithm {
 export type ConnectionSecurity = { status: 'disconnected' } | {
   status: 'level0' | 'level1' | 'level2' | 'level3' | 'unknown' | 'outside-defined-levels' | 'plaintext' | 'identity-unverified'
   route: 'websocket' | 'direct-tls' | 'starttls'
-  identity: 'verified' | 'bypassed' | 'unknown' | 'browser'
+  identity: 'verified' | 'pinned' | 'bypassed' | 'unknown' | 'browser'
   version: TlsAlgorithm | null
   group: TlsAlgorithm | null
   suite: TlsAlgorithm | null

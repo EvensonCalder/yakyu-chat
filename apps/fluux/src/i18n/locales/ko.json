@@ -65,9 +65,37 @@
         "expired": "서버의 인증서가 만료되었습니다. 서버 관리자에게 문의하세요. 주소가 잘못된 경우 아래 서버 필드를 수정하세요.",
         "nameMismatch": "서버의 인증서가 다른 호스트 이름으로 발급되었습니다. 아래 서버 주소를 확인하거나 서버 관리자에게 문의하세요.",
         "untrusted": "서버의 인증서가 자체 서명되었거나 알 수 없는 기관에서 발급되어 신뢰할 수 없습니다. 서버 주소를 확인하거나 서버 관리자에게 문의하세요.",
-        "generic": "서버의 보안 인증서를 확인할 수 없습니다. 아래 서버 주소를 확인하거나 서버 관리자에게 문의하세요."
+        "generic": "서버의 보안 인증서를 확인할 수 없습니다. 아래 서버 주소를 확인하거나 서버 관리자에게 문의하세요.",
+        "retryLeaf": "서버가 방금 검토한 인증서를 제시하지 않았습니다. 다시 연결하여 현재 인증서를 확인하세요.",
+        "changed": "서버의 보안 인증서를 확인할 수 없습니다. 아래 서버 주소를 확인하거나 서버 관리자에게 문의하세요."
       }
-    }
+    },
+    "certificate": {
+      "keyChangedTitle": "서버 키가 변경됨",
+      "trustedKey": "신뢰한 서버 키",
+      "forgetKey": "서버 키 삭제",
+      "mobileIntro": "신뢰할 수 있는 경로로 서버 관리자에게 받은 SHA-256 지문과 비교하세요. 여기에 표시된 지문을 복사하지 마세요.",
+      "review": "인증서 검토",
+      "intro": "서버 키 지문을 서버 관리자가 알려 준 지문과 비교하세요.",
+      "account": "계정",
+      "domain": "서버",
+      "address": "주소",
+      "validity": "{{from}}부터 {{to}}까지 유효",
+      "fingerprint": "서버 키 지문(SHA-256)",
+      "paste": "서버 관리자에게 받은 지문 (선택 사항)",
+      "risk": "지문을 비교하지 않으면 연결을 가로챈 사람이 다른 키를 제시할 수 있습니다.",
+      "mismatch": "지문이 일치하지 않습니다.",
+      "trust": "신뢰하고 다시 시도",
+      "cancel": "취소",
+      "changedTitle": "인증서가 변경됨",
+      "trusted": "신뢰한 인증서",
+      "sent": "서버가 보낸 인증서",
+      "forget": "인증서 잊기",
+      "forgotten": "다음 로그인부터는 일반적인 인증서 확인을 사용합니다.",
+      "notReviewable": "이 인증서는 만료되었거나 다른 이름으로 발급되어 신뢰할 수 없습니다.",
+      "failed": "이 단계를 완료하지 못했습니다: {{error}}"
+    },
+    "browserTlsHint": "보안 WebSocket(wss://)의 TLS는 브라우저에서 제어합니다. 여기서는 Yakyu Chat가 최솟값을 설정할 수 없습니다."
   },
   "sidebar": {
     "updateAvailable": "업데이트 가능",
@@ -965,7 +993,9 @@
       "deleteConfirmTitle": "메시지 {{count}}개를 삭제할까요?",
       "deleteConfirmBody": "대화의 모든 참여자에게서 선택한 메시지가 회수됩니다.",
       "deletePartialFailed": "메시지 {{count}}개를 삭제하지 못했습니다"
-    }
+    },
+    "originalMessageNotFound": "원본 메시지를 찾을 수 없습니다",
+    "fileTypeText": "텍스트 파일"
   },
   "dates": {
     "today": "오늘",
@@ -1018,7 +1048,8 @@
       "storage": "이 기기에 캐시된 미디어와 사용 중인 공간.",
       "updates": "Yakyu Chat을 최신 상태로 유지하세요.",
       "mcp": "로컬 Claude 브리지 설정.",
-      "advanced": "개발자 도구 및 진단."
+      "advanced": "개발자 도구 및 진단.",
+      "about": "버전, 빌드 정보 및 도움말 링크."
     },
     "groups": {
       "general": "일반",
@@ -1055,7 +1086,9 @@
       "enable": "고급 모드 활성화",
       "enableDescription": "연결 및 진단 도구를 표시합니다.",
       "disableDescription": "이 섹션을 숨기려면 고급 모드를 다시 끄세요.",
-      "disable": "고급 모드 비활성화"
+      "disable": "고급 모드 비활성화",
+      "consoleSettingsLocation": "고급 모드를 켠 후 여기에서 콘솔 표시를 선택하거나 명령 팔레트를 사용하세요.",
+      "minimumLocation": "최소 연결 수준은 로그인 화면에 표시되며, 로그인 후에는 프로필 › 계정의 연결 아래에 표시됩니다."
     },
     "encryption": {
       "openpgpName": "OpenPGP",
@@ -1697,7 +1730,7 @@
       "version": "TLS 버전",
       "suite": "암호 스위트",
       "group": "키 교환 그룹",
-      "identity": "서버 신원 확인",
+      "identity": "서버 신원",
       "identity_verified": "확인됨",
       "identity_bypassed": "우회됨",
       "identity_unknown": "확인할 수 없음",
@@ -1705,7 +1738,8 @@
       "retired-draft": "폐기된 키 교환 초안이며 반드시 해독되었다는 뜻은 아닙니다",
       "prohibited-rc4": "RFC 7465에서 금지한 RC4 암호 스위트",
       "hybridNote": "수준 3은 키 교환에 관한 것이며 서버의 양자 내성 인증을 의미하지 않습니다.",
-      "reportingOnly": "현재 연결 수준은 선택한 최소 수준과 별개입니다."
+      "reportingOnly": "현재 연결 수준은 선택한 최소 수준과 별개입니다.",
+      "identity_pinned": "신뢰한 서버 키"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1719,7 +1753,10 @@
     "company": "회사",
     "email": "이메일",
     "country": "국가",
-    "saveFieldError": "프로필 필드 저장 실패"
+    "saveFieldError": "프로필 필드 저장 실패",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "신뢰한 인증서",
+    "trustedCertificateDescription": "{{domain}}에 대한 이 서버 인증서를 신뢰했습니다. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP 콘솔",
@@ -1830,7 +1867,9 @@
     "createQuickChat": "빠른 채팅 만들기",
     "goTo": "이동...",
     "closeModalPanelBlur": "모달/패널 닫기/입력 흐림",
-    "quitApp": "앱 종료"
+    "quitApp": "앱 종료",
+    "closeConversation": "대화 닫기",
+    "togglePin": "대화 고정 또는 고정 해제"
   },
   "upload": {
     "attachFile": "파일 첨부",
@@ -2325,7 +2364,8 @@
   },
   "preview": {
     "fetchFailed": "미리보기를 가져오지 못했습니다",
-    "loadFailed": "미리보기를 불러오지 못했습니다"
+    "loadFailed": "미리보기를 불러오지 못했습니다",
+    "archive": "아카이브 파일"
   },
   "download": {
     "failed": "다운로드에 실패했습니다"
@@ -2339,6 +2379,34 @@
     "description": "이 기기의 이 계정에 적용됩니다.",
     "invalid": "저장된 최솟값이 잘못되었거나 지원되지 않습니다",
     "failureTitle": "최소 연결 수준을 충족하지 못했습니다",
-    "failureBody": "로그인 데이터가 전송되지 않았습니다. 최솟값을 변경하지 않고 다시 시도하거나 서버를 수정하세요."
+    "failureBody": "로그인 데이터가 전송되지 않았습니다. 최솟값을 변경하지 않고 다시 시도하거나 서버를 수정하세요.",
+    "level1Option": "수준 1 이상 — TLS 1.2+",
+    "level2Option": "수준 2 이상 — TLS 1.3",
+    "level3Option": "수준 3만 — 하이브리드 TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "TLS 수준 안내",
+    "minimumTitle": "최소 수준 안내",
+    "rule": "최소 수준을 설정하면 연결이 해당 수준을 충족하지 못할 때 Yakyu Chat가 로그인을 차단합니다.",
+    "scope": "이 수준은 Yakyu Chat와 서버 사이의 TLS를 설명하며, 메시지의 종단 간 암호화나 서버 간 연결을 설명하는 것이 아닙니다.",
+    "requirements": "수준 1–3은 검증된 서버 신원, 승인된 암호 스위트 및 승인된 키 교환 방식을 요구합니다. 이 계정에서 신뢰한 키로 서버 신원을 검증할 수 있습니다.",
+    "requirementsMobile": "수준 1–3은 검증된 서버 신원, 승인된 암호 스위트 및 승인된 키 교환 방식을 요구합니다. 이 계정에서 신뢰한 키로 서버 신원을 검증할 수 있습니다. 연결은 여전히 해당 수준의 암호화 요건을 충족해야 합니다.",
+    "level": "수준 {{level}}",
+    "level1": "고전적 키 교환을 사용하는 TLS 1.2.",
+    "level2": "고전적 키 교환을 사용하는 TLS 1.3.",
+    "level3": "하이브리드 양자 내성 키 교환(고전적 방식 및 ML-KEM)을 사용하는 TLS 1.3.",
+    "level0": "수준 0은 오래된 알고리즘을 경고하며, 최소 수준으로 선택할 수 없습니다.",
+    "none": "TLS 수준 요구 사항을 추가하지 않고 일반적인 협상을 유지합니다.",
+    "accept1": "수준 1, 2, 3을 허용합니다.",
+    "accept2": "수준 2, 3을 허용합니다.",
+    "accept3": "수준 3만 허용합니다.",
+    "availability": "새 선택 항목은 현재 연결 수준이 아니라 이 앱 빌드가 강제할 수 있는 수준에 따라 달라집니다."
+  },
+  "pins": {
+    "pinChat": "채팅 고정",
+    "unpinChat": "채팅 고정 해제",
+    "pinRoom": "대화방 고정",
+    "unpinRoom": "대화방 고정 해제",
+    "pinned": "고정됨"
   }
 }

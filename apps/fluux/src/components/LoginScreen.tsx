@@ -1,5 +1,5 @@
 // @scope.file app.components.login_screen
-// @hash sha256:1b98b3730589013d
+// @hash sha256:1b39d93576936d03
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.accounts.registry sha256:831725c41894777d
 // @ref default app.accounts.use_account_switcher sha256:de604d324a90b5ee
@@ -19,16 +19,20 @@
 // @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
 // @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
 // @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// Own the XMPP sign-in screen, keychain credential auto-load/persistence, multi-account switcher, deep-link prefill, custom server options, and macOS WRY post-disconnect webview reload workaround.
+// @ref default app.utils.certificate_trust sha256:d95bc52b32b61966
+// @ref default app.components.login_error_panel sha256:39df97524df780fd
+// @ref default app.components.minimum_connection_level sha256:c17626b050976042
+// Own the XMPP sign-in screen, keychain credential auto-load/persistence, multi-account switcher, deep-link prefill, custom server options, native certificate approval retry handoff, and macOS WRY post-disconnect webview reload workaround.
 
+import { withdrawCertificateReview } from '@/utils/certificateTrust'
 import { LoginMinimumConnectionLevel } from './MinimumConnectionLevel'
 import { prepareNativePushAccount } from '@/hooks/useNativePush'
 import { reportStartupShell, isStartupRecoveryDisconnect } from '@/utils/startupRecovery'
-import React, { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { TextInput } from './ui/TextInput'
 import { useTranslation } from 'react-i18next'
 import { BrandMark } from './brand/BrandMark'
@@ -84,6 +88,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   const { t, i18n } = useTranslation()
   const { status, error, errorKind, discoveryFailure } = useConnectionStatus()
   const { connect } = useConnectionActions()
+  const loginFormRef = useRef<HTMLFormElement>(null)
   const { client } = useXMPPContext()
   const { dragRegionProps } = useWindowDrag()
   const accountView = useAccountRuntime()
@@ -123,6 +128,25 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   const [jidTouched, setJidTouched] = useState(false)
   const [password, setPassword] = useState('')
   const [server, setServer] = useState(() => accountView?.runtime.account?.server ?? '')
+  const [reviewAttempt, setReviewAttempt] = useState(0)
+  const approvalInFlight = useRef<{ account: string; challenge: string } | null>(null)
+  const withdrawInFlight = useCallback(async () => {
+    const active = approvalInFlight.current
+    if (!active) return
+    approvalInFlight.current = null
+    await withdrawCertificateReview(active.account, active.challenge)
+  }, [])
+  const formRevision = useRef(0)
+  const retireFormAttempt = useCallback(() => {
+    formRevision.current++
+    if (!platform().nativeXmppProxy) return
+    setReviewAttempt(value => value + 1)
+    void withdrawInFlight().catch(() => undefined)
+  }, [withdrawInFlight])
+  useEffect(() => () => {
+    formRevision.current++
+    void withdrawInFlight().catch(() => undefined)
+  }, [withdrawInFlight])
   const [rememberMe, setRememberMe] = useState(() => accountView?.runtime.account?.remember ?? false)
   const [showPassword, setShowPassword] = useState(false)
   const [showServerField, setShowServerField] = useState(false)
@@ -389,8 +413,8 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   const jidValidation = validateBareJid(jid)
   const showJidError = jidTouched && !jidValidation.valid && jidValidation.reason === 'malformed'
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submitLogin = async (certificateApproval?: string, expectedRevision?: number) => {
+    if (expectedRevision !== undefined && formRevision.current !== expectedRevision) return
     const loginJid = jid.trim()
 
     const serverOptions = getConnectionServerOptions(loginJid, server)
@@ -404,6 +428,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
         lang: i18n.language,
         disableSmKeepalive: platform().hasNativeConnectionKeepalive,
         rememberSession: rememberMe,
+        ...(certificateApproval ? { certificateApproval } : {}),
       })
       return
     }
@@ -474,7 +499,16 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
         // Re-enable fallback without letting the form start a parallel keychain attempt.
         hasAutoConnected.current = true
         clearStartupReconnectCancellation()
-        await connect({ jid: loginJid, password, ...serverOptions, resource, lang: i18n.language, disableSmKeepalive: platform().hasNativeConnectionKeepalive, rememberSession: rememberMe })
+        await connect({
+          jid: loginJid,
+          password,
+          ...serverOptions,
+          resource,
+          lang: i18n.language,
+          disableSmKeepalive: platform().hasNativeConnectionKeepalive,
+          rememberSession: rememberMe,
+          ...(certificateApproval ? { certificateApproval } : {}),
+        })
       } catch (error) {
         stopSaving()
         throw error
@@ -485,7 +519,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   }
 
   return (
-    <div className="h-full bg-fluux-bg overflow-y-auto relative">
+    <div className="h-full bg-fluux-bg overflow-y-auto [scrollbar-gutter:stable] relative">
       {/* Window drag region - covers top area for title bar */}
       <div className="absolute top-0 inset-x-0 h-8" {...dragRegionProps} />
       {/* The viewport owns the glow so it also paints behind the mobile status bar. */}
@@ -507,7 +541,21 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
         </div>
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} name="login" className="bg-fluux-sidebar rounded-xl p-7 space-y-4 border border-[color:var(--fluux-surface-divider)] shadow-[var(--fluux-shadow-overlay)]">
+        <form
+          ref={loginFormRef}
+          onSubmit={e => {
+            e.preventDefault()
+            if (!platform().nativeXmppProxy) {
+              void submitLogin()
+              return
+            }
+            setReviewAttempt(value => value + 1)
+            const revision = ++formRevision.current
+            void withdrawInFlight().then(() => submitLogin(undefined, revision)).catch(() => undefined)
+          }}
+          name="login"
+          className="bg-fluux-sidebar rounded-xl p-7 space-y-4 border border-[color:var(--fluux-surface-divider)] shadow-[var(--fluux-shadow-overlay)]"
+        >
           {/* JID Field */}
           <div>
             <label htmlFor="jid" className="block text-sm font-medium text-fluux-text mb-1.5">
@@ -523,6 +571,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
               spellCheck={false}
               value={jid}
               onChange={(e) => {
+                retireFormAttempt()
                 setJid(e.target.value)
                 setCredentialsModified(true)
                 // Drop the link-supplied resource when the user edits the JID:
@@ -650,6 +699,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
                 type="text"
                 value={server}
                 onChange={(e) => {
+                  retireFormAttempt()
                   setServer(e.target.value)
                   setCredentialsModified(true)
                 }}
@@ -661,6 +711,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
               />
               <p className="text-xs text-fluux-muted mt-1">
                 {platform().nativeXmppProxy ? t('login.serverHintDesktop') : t('login.serverHint')}
+                {advancedMode && platform().shell === 'web' && <span className="block">{t('login.browserTlsHint')}</span>}
               </p>
               {linkServerHost && (
                 <p className="text-xs text-fluux-muted mt-1">
@@ -680,7 +731,37 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
           {/* Error Message */}
           {error && (
-            <LoginErrorPanel kind={errorKind ?? classifyConnectionError(error)} rawError={error} discoveryFailure={discoveryFailure} />
+            <LoginErrorPanel
+              key={platform().nativeXmppProxy ? JSON.stringify([server, reviewAttempt]) : undefined}
+              kind={errorKind ?? classifyConnectionError(error)}
+              rawError={error}
+              discoveryFailure={discoveryFailure}
+              account={jidValidation.valid ? jid.trim() : undefined}
+              onCancelApproval={challenge => {
+                if (approvalInFlight.current?.challenge === challenge) approvalInFlight.current = null
+              }}
+              onRetry={approval => {
+                if (!approval) {
+                  loginFormRef.current?.requestSubmit()
+                  return
+                }
+                const attempt = { account: jid.trim(), challenge: approval }
+                const revision = ++formRevision.current
+                const retired = withdrawInFlight()
+                approvalInFlight.current = attempt
+                void (async () => {
+                  try {
+                    await retired
+                    if (approvalInFlight.current === attempt && formRevision.current === revision) {
+                      await submitLogin(approval, revision)
+                    }
+                  } finally {
+                    if (approvalInFlight.current === attempt) approvalInFlight.current = null
+                    await withdrawCertificateReview(attempt.account, approval)
+                  }
+                })().catch(() => undefined)
+              }}
+            />
           )}
           {accountView?.runtime.tabBlocked && (
             <div role="status" className="space-y-2 text-sm text-fluux-muted">

@@ -1,11 +1,11 @@
 // @scope.file app.hooks.use_view_navigation
-// @hash sha256:f0b53f48d62d49b9
+// @hash sha256:62f615aa6d65614e
 // @ref default app.hooks.use_is_mobile_web sha256:dad0b8d9b0b8fa50
 // @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
 // @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Coordinates top-level sidebar view switching on top of useRouteSync, maintaining account-scoped per-tab selection memory on wide layouts, clearing conflicting chat/room state on view transitions, and hydrating restored items via activateConversation/activateRoom. On small screens, always lands on the list level for messages, rooms, contacts, and settings instead of jumping into a previously opened item.
 
 /**
@@ -45,7 +45,7 @@ export interface ViewNavigationResult {
   perTabMemory: PerTabMemory
 
   // Navigation actions (with side effects)
-  navigateToView: (view: SidebarView, targetJid?: string) => void
+  navigateToView: (view: SidebarView, targetJid?: string, options?: { preserveUnread?: boolean }) => void
 
   // Direct navigation functions (for session restore, without side effects)
   navigateToMessages: (jid?: string, options?: NavigateOptions) => void
@@ -157,7 +157,7 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
    * Navigate to a view with per-tab memory and side effects.
    * Auto-selects the first item if no previous selection exists.
    */
-  const navigateToView = useCallback((newView: SidebarView, targetJid?: string) => {
+  const navigateToView = useCallback<ViewNavigationResult['navigateToView']>((newView, targetJid, options) => {
     const skipAutoSelect = isSmallScreen()
     const currentConversationId = chatStore.getState().activeConversationId
     const currentRoomJid = roomStore.getState().activeRoomJid
@@ -181,14 +181,16 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
       })
       if (sidebarView === 'messages' && currentConversationId) {
         remember({ lastMessagesConversation: currentConversationId })
-        // Mark conversation as read and clear new message marker when leaving messages tab
-        chatStore.getState().markAsRead(currentConversationId)
-        chatStore.getState().clearFirstNewMessageId(currentConversationId)
+        if (!options?.preserveUnread) {
+          chatStore.getState().markAsRead(currentConversationId)
+          chatStore.getState().clearFirstNewMessageId(currentConversationId)
+        }
       } else if (sidebarView === 'rooms' && currentRoomJid) {
         remember({ lastRoomsRoom: currentRoomJid })
-        // Mark room as read and clear new message marker when leaving rooms tab
-        roomStore.getState().markAsRead(currentRoomJid)
-        roomStore.getState().clearFirstNewMessageId(currentRoomJid)
+        if (!options?.preserveUnread) {
+          roomStore.getState().markAsRead(currentRoomJid)
+          roomStore.getState().clearFirstNewMessageId(currentRoomJid)
+        }
       } else if (sidebarView === 'contacts' && selectedContact) {
         remember({ lastDirectoryContact: selectedContact })
       } else if (sidebarView === 'search') {

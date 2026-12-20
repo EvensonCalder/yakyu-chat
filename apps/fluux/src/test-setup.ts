@@ -1,5 +1,5 @@
 // @scope.file app.test_setup
-// @hash sha256:64da4c327df6a1c5
+// @hash sha256:de7c29b1a06f295e
 // @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
 // Vitest jsdom global setup configuring `@testing-library/jest-dom`, inline English i18n resources, and baseline mocks for `renderLoopDetector` and `@fluux/sdk` stores and hooks.
 // Keeps component unit tests deterministic without live XMPP connections or locale network fetches.
@@ -564,6 +564,10 @@ vi.mock('@fluux/sdk/react', () => ({
   }),
   useSavedStore: vi.fn((selector) => {
     const state = { entries: {}, pending: {}, loaded: true, limit: undefined, refusals: 0 }
+    return selector ? selector(state) : state
+  }),
+  usePinnedStore: vi.fn((selector) => {
+    const state = { pins: [], dirty: false, base: [], synced: false, refused: false }
     return selector ? selector(state) : state
   }),
   useRosterStore: vi.fn((selector) => {

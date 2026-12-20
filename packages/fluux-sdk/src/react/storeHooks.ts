@@ -1,5 +1,5 @@
 // @scope.file sdk.react.store_hooks
-// @hash sha256:0800c6540a17c68f
+// @hash sha256:02e5f8f6ede323b6
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Bind vanilla Zustand SDK stores from SDKStoresContext (plus the singleton cacheMigrationStore) to React via zustand's useStore so multi-account subtrees subscribe to their own store instances.
 
@@ -16,6 +16,7 @@ import { useStore } from 'zustand'
 import { cacheMigrationStore, type CacheMigrationState } from '../stores/cacheMigrationStore'
 import { useSDKStores } from '../provider/SDKStoresContext'
 import type { SavedState } from '../stores/savedStore'
+import type { PinnedState } from '../stores/pinnedStore'
 import type { ConnectionState } from '../stores/connectionStore'
 import type { ChatState } from '../stores/chatStore'
 import type { RosterState } from '../stores/rosterStore'
@@ -123,6 +124,17 @@ export function useSavedStore<T = SavedState>(
   selector: (state: SavedState) => T = (state) => state as unknown as T
 ): T {
   return useStore(useSDKStores().saved, selector)
+}
+
+/**
+ * React hook for the pinned conversations store.
+ *
+ * @category Hooks
+ */
+export function usePinnedStore<T = PinnedState>(
+  selector: (state: PinnedState) => T = (state) => state as unknown as T
+): T {
+  return useStore(useSDKStores().pinned, selector)
 }
 
 /**

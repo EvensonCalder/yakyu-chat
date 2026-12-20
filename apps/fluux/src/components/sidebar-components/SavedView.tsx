@@ -7,7 +7,7 @@
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.utils.saved_latest_copy sha256:2fbf4d7cffde4e3d
 // Render the Saved messages sidebar list and expose live row-text/conversation-name hooks that resolve the latest cached copy for edits and retractions, handle encrypted/locked counts, and switch between wide-pane selection and mobile navigation.
 import { useEffect, useState } from 'react'

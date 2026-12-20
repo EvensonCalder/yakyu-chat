@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.runtime_singleton
 // @hash sha256:43b6aaa0a661c65e
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
+// @ref default fluux.core_bridge.types sha256:5bf56c8b3a2a2404
 // @ref default fluux.core_bridge.tauri_bridge sha256:eb414c099b201734
 // @ref default fluux.core_bridge.wasm_worker_bridge sha256:196b8036b0c7404e
 // Process-wide `CoreBridge` singleton and runtime engine selector defaulting to Rust `yakyu-core` on Tauri desktop/mobile and Web/PWA browsers with clean fallback when explicitly disabled (`yakyu:core-engine=legacy`), running in Vitest jsdom, or when `yakyu-core-wasm` is not built.

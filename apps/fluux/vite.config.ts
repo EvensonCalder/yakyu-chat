@@ -1,5 +1,5 @@
 // @scope.file app_pkg.vite_config
-// @hash sha256:4ceb6c1d1242e86e
+// @hash sha256:2c661d81a83f278f
 // @ref default app.anomaly.gate sha256:2ee313976c5d8146
 // Vite build configuration wiring React Compiler, LightningCSS (preserving native `:dir()`), PWA `injectManifest` exclusions, source-aliased monorepo SDK/E2EE packages, SCRAM-SHA-1 polyfills, and manual vendor chunk splitting.
 // Supports `FLUUX_E2E_BUILD=1` bundled demo builds while stripping demo assets and auditing anomaly gates in production.
@@ -156,6 +156,7 @@ export default defineConfig(({ mode }) => ({
         globIgnores: [
           'demo/**',
           'demo.html',
+          '**/emoji-search-*.json',
           'assets/bip39-*.js',
           'assets/{bash,c,cpp,css,elixir,erlang,go,haskell,html,java,javascript,json,jsx,kotlin,lua,markdown,php,python,ruby,rust,shell,shellscript,sql,swift,toml,tsx,typescript,wasm,xml,yaml,zig,engine-oniguruma}-*.js',
           'assets/{ar,be,bg,ca,cs,da,de,el,es,et,fi,fr,ga,he,hr,hu,is,it,ko,lt,lv,mt,nb,nl,pl,pt,ro,ru,sk,sl,sv,uk}-*.js',

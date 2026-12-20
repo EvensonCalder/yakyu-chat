@@ -1,6 +1,6 @@
 // @scope.file sdk.core.event_hook
 // @hash sha256:38517a2be276e426
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // Provide the lifecycle-managed EventHook base class that tracks SDK event and store subscriptions for automatic teardown on unload. Narrows hook access to SDKEventSource so event processors cannot drive protocol operations directly from inside handlers.
 
 /**

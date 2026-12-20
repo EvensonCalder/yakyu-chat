@@ -45,11 +45,42 @@ describe('computeMediaDisplayBox', () => {
       expect(portrait.isExtremeAspect).toBe(false)
     })
 
-    it('clamps ultra-wide and ultra-tall images to min edge and marks extreme aspect', () => {
-      const banner = computeMediaDisplayBox({ width: 2000, height: 100 }, IMAGE_DISPLAY_BOUNDS)
-      expect(banner.widthPx).toBe(384)
-      expect(banner.heightPx).toBe(80)
-      expect(banner.isExtremeAspect).toBe(true)
+    it('expands wide screenshots up to 640px capped at source width with relaxed minHeight, and clamps ultra-tall strips', () => {
+      expect(computeMediaDisplayBox({ width: 1200, height: 400 }, IMAGE_DISPLAY_BOUNDS)).toMatchObject({
+        widthPx: 384,
+        heightPx: 128,
+        minHeightPx: 80,
+        isWide: false,
+        isExtremeAspect: false,
+      })
+      expect(computeMediaDisplayBox({ width: 2000, height: 400 }, IMAGE_DISPLAY_BOUNDS)).toMatchObject({
+        widthPx: 512,
+        heightPx: 102,
+        minHeightPx: 0,
+        isWide: true,
+        isExtremeAspect: false,
+      })
+      expect(computeMediaDisplayBox({ width: 821, height: 86 }, IMAGE_DISPLAY_BOUNDS)).toMatchObject({
+        widthPx: 640,
+        heightPx: 67,
+        minHeightPx: 0,
+        isWide: true,
+        isExtremeAspect: false,
+      })
+      expect(computeMediaDisplayBox({ width: 4000, height: 100 }, IMAGE_DISPLAY_BOUNDS)).toMatchObject({
+        widthPx: 640,
+        heightPx: 16,
+        minHeightPx: 0,
+        isWide: true,
+        isExtremeAspect: false,
+      })
+      expect(computeMediaDisplayBox({ width: 160, height: 20 }, IMAGE_DISPLAY_BOUNDS)).toMatchObject({
+        widthPx: 160,
+        heightPx: 20,
+        minHeightPx: 0,
+        isWide: true,
+        isExtremeAspect: false,
+      })
 
       const strip = computeMediaDisplayBox({ width: 100, height: 2000 }, IMAGE_DISPLAY_BOUNDS)
       expect(strip.widthPx).toBe(120)

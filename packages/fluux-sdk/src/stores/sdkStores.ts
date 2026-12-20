@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.sdk_stores
-// @hash sha256:85d7e607ae7f8e65
+// @hash sha256:d9849331b45ba3b6
 // Aggregates the default singleton SDK store bundle (defaultStores / SDKStores) and exposes createSDKStores to instantiate isolated per-account store graphs bound to a StorageScope and client with coordinated scope refresh and disposal.
 
 import { adminStore, captureAdminStoreRequest, createAdminStore } from './adminStore'
@@ -9,6 +9,7 @@ import { connectionStore, createConnectionStore } from './connectionStore'
 import { consoleStore, createConsoleStore } from './consoleStore'
 import { eventsStore, createEventsStore } from './eventsStore'
 import { ignoreStore, createIgnoreStore } from './ignoreStore'
+import { pinnedStore, createPinnedStore } from './pinnedStore'
 import { roomReadStateGeneration, roomReadTracker, roomStore, createAccountRoomStore } from './roomStore'
 import { rosterStore, createRosterStore } from './rosterStore'
 import { savedStore, createSavedStore } from './savedStore'
@@ -23,6 +24,7 @@ export const defaultStores = {
   console: consoleStore,
   events: eventsStore,
   ignore: ignoreStore,
+  pinned: pinnedStore,
   room: roomStore,
   roster: rosterStore,
   saved: savedStore,
@@ -38,7 +40,7 @@ export const defaultStores = {
 export type SDKStores = typeof defaultStores
 
 // @scope sdk.accounts.stores
-// @hash sha256:dcdd32e6baa62b00
+// @hash sha256:fd4bb5097c447da9
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref sdk.accounts.storage_scope sha256:357f042466b757da : The client's scope supplies the account and generation.
 // @ref.ignore sdk.connection.sm_session : getState here reads a Zustand store, not the SM session.
@@ -50,7 +52,8 @@ export type SDKStores = typeof defaultStores
 // @ref default sdk.stores.console_store sha256:3af7819013fe72f7
 // @ref default sdk.stores.events_store sha256:bdf807895dc148bf
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:b669e8816a5b102c
+// @ref default sdk.stores.pinned_store sha256:7d10fe7885571bb7
+// @ref default sdk.stores.room_store sha256:441e3f8e99a9330a
 // @ref default sdk.stores.roster_store sha256:58ec42640e3236c0
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.stores.search_store sha256:60261ba2ee299414
@@ -63,6 +66,7 @@ export function createSDKStores(scope: StorageScope, client: SearchStoreOptions[
   })
   const admin = createAdminStore(connection)
   const ignore = createIgnoreStore(scope.getJid)
+  const pinned = createPinnedStore(scope.getJid)
   const saved = createSavedStore(scope.getJid)
   const chat = createChatStore({ storage: scope, connection, saved })
   const room = createAccountRoomStore({ storage: scope, connection, ignore, saved })
@@ -79,6 +83,7 @@ export function createSDKStores(scope: StorageScope, client: SearchStoreOptions[
     console: createConsoleStore(),
     events: createEventsStore(),
     ignore,
+    pinned,
     room: room.store,
     roster: createRosterStore(),
     saved,

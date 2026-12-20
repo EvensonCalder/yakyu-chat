@@ -1,11 +1,11 @@
 // @scope.file yakyu_core.lib
-// @hash sha256:c36a23c847977692
+// @hash sha256:e8dcb231749dfbdb
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default yakyu_core.e2ee sha256:33d599a9f519f583
-// @ref default yakyu_core.session sha256:35e442692f07d00c
-// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
+// @ref default yakyu_core.session sha256:1373f37626796b03
+// @ref default yakyu_core.runtime sha256:3bc9d7a087455320
 // @ref default yakyu_core.export sha256:9c9643b8acbe27c0
 // Crate root for `yakyu-core`, re-exporting the unified multi-account XMPP + post-quantum OpenPGP client runtime, bridge protocol, pluggable E2EE layer, session driver, and native-only CLI plaintext history exporter.
 
@@ -51,6 +51,8 @@ pub use yakyu_store::ConversationKind;
 pub use yakyu_xmpp::transport_native::{
     prewarm_native_root_certs, NativeTcpTransport, NativeTransportConfig,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use yakyu_xmpp::trust;
 
 /// Portable UTC wall clock safe on both Native and `wasm32-unknown-unknown`.
 pub(crate) fn now_utc() -> DateTime<Utc> {

@@ -1,5 +1,5 @@
 // @scope.file yakyu_core.error
-// @hash sha256:528cb4d47c1937b6
+// @hash sha256:9e4fb8da1c8a73d8
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
@@ -88,15 +88,23 @@ impl CoreError {
         }
     }
 
-    /// Whether this error is a non-retryable FAST server proof failure or minimum TLS policy refusal.
+    /// Whether this error is a non-retryable FAST server proof failure, minimum TLS policy
+    /// refusal, or certificate pinning/identity refusal that must stop auto-reconnect immediately.
     pub fn is_fatal_security_error(&self) -> bool {
-        matches!(
-            self,
+        match self {
             Self::Xmpp(
                 yakyu_xmpp::XmppError::FastServerProofFailed(_)
-                    | yakyu_xmpp::XmppError::ConnectionPolicy(_)
-            )
-        )
+                | yakyu_xmpp::XmppError::ConnectionPolicy(_),
+            ) => true,
+            Self::Xmpp(yakyu_xmpp::XmppError::Tls(msg)) => {
+                msg.contains("tls-error: certificate-untrusted")
+                    || msg.contains("tls-error: certificate-changed")
+                    || msg.contains("tls-error: certificate-retry-leaf")
+                    || msg.contains("tls-error: certificate-expired")
+                    || msg.contains("tls-error: certificate-name-mismatch")
+            }
+            _ => false,
+        }
     }
 }
 

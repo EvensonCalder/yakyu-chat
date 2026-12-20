@@ -3,8 +3,10 @@ import { describe, it, expect, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import type { Room, RoomMessage, RoomOccupant } from '@fluux/sdk'
 import { auroraSenderColor } from '@/utils/senderColor'
+import { renderStyledMessage } from '@/utils/messageStyles'
 import { RoomMessageList } from './RoomView'
 
+vi.mock('@/utils/messageStyles', { spy: true })
 vi.mock('@/utils/featureFlags', () => ({ isFeatureEnabled: () => false }))
 
 const props = {
@@ -54,6 +56,20 @@ const expectColor = (container: HTMLElement, color: string) => {
 }
 
 describe('room mention colors across memo boundaries', () => {
+  it('does not render a plain message again when a new nickname appears', () => {
+    const r = room()
+    const messages = [message(r, { body: 'Just a message' }), message(r, { id: 'prefix', body: 'bob: hello' })]
+    const view = render(<RoomMessageList {...props} room={r} messages={messages} isDarkMode />)
+    const renderedBodies = () => vi.mocked(renderStyledMessage).mock.calls.map(([body]) => body)
+    expect(renderedBodies()).toContain('Just a message')
+    vi.mocked(renderStyledMessage).mockClear()
+
+    const joined = { ...r, occupants: new Map([['Bob', occupant('Bob', 'oid-bob')]]) }
+    view.rerender(<RoomMessageList {...props} room={joined} messages={messages} isDarkMode />)
+    expect(renderedBodies()).toContain('bob: hello')
+    expect(renderedBodies()).not.toContain('Just a message')
+  })
+
   it.each([
     { body: 'Hello @Bob', isDarkMode: true },
     { body: 'Hello @bob', isDarkMode: false },
@@ -79,6 +95,35 @@ describe('room mention colors across memo boundaries', () => {
     expect(pill(container)?.style.color).not.toBe(oldColor)
     rerender(<RoomMessageList {...props} room={r} messages={[mention]} isDarkMode={isDarkMode} />)
     expectColor(container, auroraSenderColor('oid-bob', isDarkMode))
+  })
+
+  // PR #2317: sender recency changes the fallback without changing either exact nickname color.
+  it('updates a mounted mixed-case mention when a different case variant speaks last', () => {
+    const r = room()
+    const mention = message(r, { body: 'Hello @BOB and @Bob' })
+    const author = (id: string, nick: string, occupantId: string, time: string) => message(r, {
+      id, nick, occupantId, from: `${r.jid}/${nick}`, body: 'Hello', timestamp: new Date(time),
+    })
+    const first = author('first', 'Bob', 'oid-bob', '2026-02-01T11:58:00Z')
+    const second = author('second', 'bob', 'oid-other', '2026-02-01T11:59:00Z')
+    const next = author('next', 'Bob', 'oid-bob', '2026-02-01T12:01:00Z')
+    const view = render(<RoomMessageList {...props} room={r} messages={[first, second, mention]} isDarkMode />)
+    const row = view.container.querySelector('[data-message-id="mention"]')
+    const colors = () => [...view.container.querySelectorAll<HTMLElement>(
+      '[data-message-id="mention"] [data-msg-text] span.rounded.font-medium',
+    )].map(pill => pill.style.color)
+    const colorFor = (id: string) => {
+      const span = document.createElement('span')
+      span.style.color = auroraSenderColor(id, true)
+      return span.style.color
+    }
+    const bob = colorFor('oid-bob')
+    const lowerBob = colorFor('oid-other')
+    expect(lowerBob).not.toBe(bob)
+    expect(colors()).toEqual([lowerBob, bob])
+    view.rerender(<RoomMessageList {...props} room={r} messages={[first, second, mention, next]} isDarkMode />)
+    expect(view.container.querySelector('[data-message-id="mention"]')).toBe(row)
+    expect(colors()).toEqual([bob, bob])
   })
 
   it.each(['Hello @bob', 'bob: hello'])('retains presence identity outside the window through leave, remount and rejoin: %s', body => {

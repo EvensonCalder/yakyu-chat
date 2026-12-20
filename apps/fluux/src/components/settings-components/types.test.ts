@@ -53,7 +53,7 @@ describe('getGroupedVisibleCategories', () => {
     const general = getGroupedVisibleCategories().find((g) => g.group === 'general')!
     expect(general.labelKey).toBe('settings.groups.general')
     expect(general.items.map((c) => c.id)).toEqual([
-      'appearance', 'accessibility', 'language', 'notifications',
+      'appearance', 'accessibility', 'language', 'notifications', 'about',
     ])
   })
 

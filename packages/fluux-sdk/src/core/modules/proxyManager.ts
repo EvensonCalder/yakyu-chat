@@ -2,7 +2,7 @@
 // @hash sha256:15b2656aeff6576e
 // @ref default sdk.core.modules.connection_diagnostics sha256:f8e4f88f20378e66
 // @ref default sdk.core.modules.server_resolution sha256:05b3b0fbcdaac57e
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
 // Manages the always-on desktop WebSocket-to-TCP/TLS proxy lifecycle, starting the proxy once and reusing its local WS URL across reconnects while letting the Rust proxy run fresh per-connection DNS/SRV resolution. Serializes start, stop, and restart IPC calls to prevent lifecycle races and falls back to direct WebSocket when unavailable.
 
 /**

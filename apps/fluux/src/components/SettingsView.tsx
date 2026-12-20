@@ -1,8 +1,11 @@
 // @scope.file app.components.settings_view
-// @hash sha256:a8bec7d0b45de047
+// @hash sha256:62e1acae0505ad42
 // @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.components.settings_components.about_settings sha256:d34cd096601698d3
 // Route-driven settings content pane resolving the active category (falling back safely when a deep link targets a category unavailable on the current platform) and dispatching to each category panel, including nested encryption method sub-pages with dedicated back navigation.
+import { useEffect, useRef } from 'react'
+import { useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { useWindowDrag } from '@/hooks'
@@ -13,6 +16,7 @@ import {
   AccessibilitySettings,
   LanguageSettings,
   NotificationsSettings,
+  AboutSettings,
   UpdatesSettings,
   BlockedUsersSettings,
   StorageSettings,
@@ -49,6 +53,17 @@ export function SettingsView({ onBack, onSubPageBack, showOverview = false }: Se
   // profile when the URL names a category this platform doesn't offer (e.g. a
   // deep link to the Tauri-only `mcp` or `storage` panels in the web build).
   const activeCategory = resolveSettingsCategory(settingsCategory)
+  const { key: routeKey } = useLocation()
+  const aboutHeadingRef = useRef<HTMLHeadingElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (activeCategory !== 'about') return
+    // The Settings pane keeps its scroll container when the route changes.
+    if (contentRef.current) contentRef.current.scrollTop = 0
+    if (!document.querySelector('[data-modal="true"]')) {
+      aboutHeadingRef.current?.focus({ preventScroll: true })
+    }
+  }, [activeCategory, routeKey])
 
   // Get the active category's config for icon and label
   const activeCategoryConfig = SETTINGS_CATEGORIES.find(cat => cat.id === activeCategory)
@@ -74,6 +89,8 @@ export function SettingsView({ onBack, onSubPageBack, showOverview = false }: Se
         return <LanguageSettings />
       case 'notifications':
         return <NotificationsSettings />
+      case 'about':
+        return <AboutSettings />
       case 'privacy':
         return <PrivacySettings />
       case 'updates':
@@ -123,7 +140,13 @@ export function SettingsView({ onBack, onSubPageBack, showOverview = false }: Se
         )}
         {CategoryIcon && <CategoryIcon className="size-5 shrink-0 text-fluux-muted me-2" />}
         <div className="min-w-0 py-2 md:py-0">
-          <h2 className="type-view-title text-fluux-text truncate !leading-tight">{headerLabel}</h2>
+          <h2
+            ref={activeCategory === 'about' ? aboutHeadingRef : undefined}
+            tabIndex={activeCategory === 'about' ? -1 : undefined}
+            className="type-view-title text-fluux-text truncate !leading-tight no-focus-ring"
+          >
+            {headerLabel}
+          </h2>
           {categoryDescription && (
             <p className="text-xs text-fluux-muted break-words md:truncate">{categoryDescription}</p>
           )}
@@ -132,7 +155,7 @@ export function SettingsView({ onBack, onSubPageBack, showOverview = false }: Se
 
       {/* Content. Profile uses an edge-to-edge hero that handles its own padding
           and width; every other category fills one shared reading column. */}
-      <div className="flex-1 overflow-y-auto">
+      <div ref={contentRef} className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         {activeCategory === 'profile' ? (
           <div className="py-6">{renderContent()}</div>
         ) : (

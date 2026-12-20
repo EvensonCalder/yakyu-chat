@@ -1240,4 +1240,25 @@ describe('VideoAttachment responsive aspect-ratio sizing and no autoplay', () =>
     expect(largeRender.container.querySelector('img')).toHaveAttribute('width', '384')
     expect(largeRender.container.querySelector('img')).toHaveAttribute('height', '216')
   })
+
+  it.each([
+    [1200, 400, 384, '80px'],
+    [2000, 400, 512, '0px'],
+    [821, 86, 640, '0px'],
+    [4000, 100, 640, '0px'],
+    [160, 20, 160, '0px'],
+  ])('sizes wide %i × %i preview to %i px width with minHeight %s from loading through decode', (width, height, expectedWidth, expectedMinHeight) => {
+    const attachment: FileAttachment = { url: 'https://x/wide.png', mediaType: 'image/png', width, height }
+    useAttachmentUrlSpy.mockReturnValueOnce({ url: null, isLoading: true, error: null })
+    const { container, rerender } = render(<ImageAttachment attachment={attachment} />)
+    const placeholder = container.querySelector<HTMLElement>('[style*="aspect-ratio"]')!
+    expect(placeholder.parentElement?.style.width).toBe(`${expectedWidth}px`)
+    expect(placeholder.style.minHeight).toBe(expectedMinHeight)
+
+    rerender(<ImageAttachment attachment={{ ...attachment }} />)
+    const btn = container.querySelector('button[data-context-image]') as HTMLElement
+    expect(btn.style.width).toBe(`${expectedWidth}px`)
+    const box = btn.querySelector<HTMLElement>('[style*="aspect-ratio"]')!
+    expect(box.style.minHeight).toBe(expectedMinHeight)
+  })
 })

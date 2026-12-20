@@ -1,9 +1,9 @@
 // @scope.file app.components.settings_components.types
-// @hash sha256:3aae43cb7f23a181
+// @hash sha256:b882fc69c0589a9d
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Declare the canonical settings category registry, platform/feature gating predicates (`getVisibleCategories`), deep-link fallback resolution (`resolveSettingsCategory`), and sidebar grouping (`getGroupedVisibleCategories`). Ensures platform-unavailable or disabled URLs fall back to `profile` and empty groups never render orphan headers.
 import type { LucideIcon } from 'lucide-react'
-import { User, Palette, Globe, Bell, Download, Ban, HardDrive, Lock, ShieldCheck, Wrench, Bot } from 'lucide-react'
+import { User, Palette, Globe, Bell, Download, Ban, HardDrive, Lock, ShieldCheck, Wrench, Bot, Info } from 'lucide-react'
 import { AccessibilityIcon } from '@/components/ui/AccessibilityIcon'
 import { platform } from '@/platform'
 import { MCP_FEATURE_ENABLED } from '@/stores/mcpBridgeStore'
@@ -14,6 +14,7 @@ export type SettingsCategory =
   | 'accessibility'
   | 'language'
   | 'notifications'
+  | 'about'
   | 'privacy'
   | 'updates'
   | 'blocked'
@@ -48,6 +49,7 @@ export const SETTINGS_CATEGORIES: SettingsCategoryConfig[] = [
   { id: 'accessibility', labelKey: 'settings.categories.accessibility', descriptionKey: 'settings.categoryDescriptions.accessibility', icon: AccessibilityIcon, group: 'general' },
   { id: 'language', labelKey: 'settings.categories.language', descriptionKey: 'settings.categoryDescriptions.language', icon: Globe, group: 'general' },
   { id: 'notifications', labelKey: 'settings.categories.notifications', descriptionKey: 'settings.categoryDescriptions.notifications', icon: Bell, group: 'general' },
+  { id: 'about', labelKey: 'about.title', descriptionKey: 'settings.categoryDescriptions.about', icon: Info, group: 'general' },
 
   { id: 'encryption', labelKey: 'settings.categories.encryption', descriptionKey: 'settings.categoryDescriptions.encryption', icon: Lock, group: 'privacy' },
   { id: 'privacy', labelKey: 'settings.categories.privacy', descriptionKey: 'settings.categoryDescriptions.privacy', icon: ShieldCheck, group: 'privacy' },

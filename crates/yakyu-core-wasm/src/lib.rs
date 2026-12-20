@@ -1,16 +1,16 @@
 // @scope.file yakyu_core_wasm.lib
-// @hash sha256:7f4a5791334cc87e
+// @hash sha256:d41390f4b4a2ac0a
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core_wasm.crypto sha256:e547fa7d277e6594
 // @ref default yakyu_core_wasm.error sha256:1bcbe7385f34d4fa
 // @ref default yakyu_core_wasm.pump sha256:f1c7204218ef198d
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
-// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
+// @ref default yakyu_core.runtime sha256:3bc9d7a087455320
 // @ref default yakyu_store.indexeddb sha256:a14a73dba692f748
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.session sha256:35e442692f07d00c
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
+// @ref default yakyu_core.session sha256:1373f37626796b03
 // @ref.ignore yakyu_openpgp.crypto : Vec::as_slice name collision with ZeroizingBytes::as_slice
 // @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)]
 // @ref.ignore yakyu_xmpp.transport_native : #[cfg(not(target_arch = "wasm32"))] native fallback connect only
@@ -799,7 +799,7 @@ impl YakyuCoreWasm {
                 self.insert_slot(bare.clone(), session);
                 Ok(json!({ "accountJid": bare }))
             }
-            CoreCommand::Connect { account_jid } => self.connect_account_inner(&account_jid).await,
+            CoreCommand::Connect { account_jid, .. } => self.connect_account_inner(&account_jid).await,
             CoreCommand::RemoveAccount {
                 account_jid,
                 purge_data,

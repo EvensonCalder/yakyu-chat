@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.scroll_position_facts
 // @hash sha256:e08e19a3929af6cb
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.scroll_position_model sha256:783a8c0a6cda06fb
 // Pure fact-derivation layer converting raw DOM scroller geometry, virtualizer lookups, and window flags into typed inputs for scrollPositionModel. Centralizes at-live-edge checks, entry facts, live-edge navigation facts, and target reachability classification.
 

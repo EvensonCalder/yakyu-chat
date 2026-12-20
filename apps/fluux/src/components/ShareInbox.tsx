@@ -11,10 +11,10 @@
 // @ref default app.platform.ios.share_suggestions sha256:b52c3fc71fcdc100
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
 // @ref default app.utils.share_inbox sha256:0064d13c2d028915
-// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.hooks.use_chat_actions sha256:5005efa911f468a7
 // @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Native OS share-extension intake modal (mobile and macOS desktop) requiring explicit recipient confirmation before uploading and sending shared text or media. Keys the dialog by item and account JID to reset on account switch and re-validates account scope, connection, destination availability, and encryption state inside deliverShare's pre-send check.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

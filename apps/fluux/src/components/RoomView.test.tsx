@@ -183,7 +183,9 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@fluux/sdk')>()
   const mocks = {
   // The list resolves row handles through the SDK's own lookup; keep the real one.
-  findMessageRowIndex: (await importOriginal<typeof import('@fluux/sdk')>()).findMessageRowIndex,
+  findMessageRowIndex: actual.findMessageRowIndex,
+  findMentionRanges: actual.findMentionRanges,
+  roomSelectors: actual.roomSelectors,
   // Saving a message uses the SDK's own identity and builder; keep the real ones.
   buildSavedMessage: (await importOriginal<typeof import('@fluux/sdk')>()).buildSavedMessage,
   // The header's Saved count reads the real saved store.
@@ -360,6 +362,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
 
 // Mock React store hooks (from @fluux/sdk/react)
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useSavedStore: (selector: (state: { entries: Record<string, never> }) => unknown) => selector({ entries: {} }),
   useEventsStore: (selector: (state: { voiceRequests: never[]; voiceRequestStatuses: Record<string, never> }) => unknown) =>
     selector({ voiceRequests: [], voiceRequestStatuses: {} }),
@@ -598,6 +601,8 @@ vi.mock('lucide-react', () => ({
   ChevronRight: () => <span data-testid="icon-chevron-right">ChevronRight</span>,
   ChevronLeft: () => <span data-testid="icon-chevron-left">ChevronLeft</span>,
   MoreVertical: () => <span data-testid="icon-more-vertical">MoreVertical</span>,
+  Pin: () => <span data-testid="icon-pin">Pin</span>,
+  PinOff: () => <span data-testid="icon-pin-off">PinOff</span>,
   Shield: () => <span data-testid="icon-shield">Shield</span>,
   ShieldAlert: () => <span data-testid="icon-shield-alert">ShieldAlert</span>,
   ShieldCheck: () => <span data-testid="icon-shield-check">ShieldCheck</span>,
@@ -928,7 +933,7 @@ describe('RoomView', () => {
   it.each([
     { scenario: 'an empty public composer', publicDraft: '' },
     { scenario: 'an existing public draft', publicDraft: 'Public follow-up draft' },
-  ])('keeps the active whisper private and restores $scenario on exit', ({ publicDraft }) => {
+  ])('keeps the active whisper private and restores $scenario on exit', async ({ publicDraft }) => {
     mockActiveRoom = createRoom({ occupantsList: [
       createOccupant({ nick: 'Alice', occupantId: 'alice' }),
       createOccupant({ nick: 'Bob', occupantId: 'bob' }),
@@ -943,7 +948,7 @@ describe('RoomView', () => {
     ]
     render(<RoomView showOccupants />)
     const replyIcon = (text: string) => within(screen.getByText(text).closest('[data-message-id]') as HTMLElement).queryByTestId('icon-reply')
-    expect(replyIcon('Public review question')).toBeInTheDocument()
+    await waitFor(() => expect(replyIcon('Public review question')).toBeInTheDocument())
     expect(screen.getByTestId('message-input')).toHaveValue(publicDraft)
     fireEvent.click(screen.getByRole('button', { name: 'Whisper to Alice' }))
     const editor = screen.getByTestId('message-input')
@@ -967,12 +972,12 @@ describe('RoomView', () => {
     expect(replyIcon('Public review question')).toBeInTheDocument()
   })
 
-  it('keeps the room edit draft until editing finishes instead of staging a reply', () => {
+  it('keeps the room edit draft until editing finishes instead of staging a reply', async () => {
     mockActiveRoom = createRoom()
     mockActiveMessages = [createRoomMessage({ body: 'Original review note', isOutgoing: true })]
     render(<RoomView />)
     const row = screen.getByText('Original review note').closest('[data-message-id]') as HTMLElement
-    fireEvent.click(within(row).getByTestId('icon-edit').closest('button')!)
+    fireEvent.click((await within(row).findByTestId('icon-edit')).closest('button')!)
     const editor = screen.getByTestId('message-input')
     fireEvent.change(editor, { target: { value: 'Unfinished correction' } })
     expect(within(row).queryByTestId('icon-reply')).toBeNull()
@@ -981,11 +986,12 @@ describe('RoomView', () => {
     expect(mockSendCorrection).not.toHaveBeenCalled()
   })
 
-  it.each([false, true])('hides Reply on cached room history while joining=%s', isJoining => {
+  it.each([false, true])('hides Reply on cached room history while joining=%s', async isJoining => {
     mockActiveRoom = createRoom({ joined: false, isJoining })
     mockActiveMessages = [createRoomMessage({ body: 'Cached review question' })]
     render(<RoomView />)
     const row = screen.getByText('Cached review question').closest('[data-message-id]') as HTMLElement
+    await waitFor(() => expect(row.querySelector('[data-message-toolbar]')).toBeInTheDocument())
     expect(within(row).queryByTestId('icon-reply')).toBeNull()
     expect(screen.queryByTestId('message-input')).not.toBeInTheDocument()
   })
@@ -1172,7 +1178,7 @@ describe('RoomView', () => {
     })
   })
 
-  it('renders a collapsed room-message fade while toolbar hover intent is inactive', () => {
+  it('renders a collapsed room-message fade while toolbar hover intent is inactive', async () => {
     mockActiveRoom = createRoom({ occupantsList: [createOccupant()] })
     mockActiveMessages = [createRoomMessage({
       id: 'room-hover-fade',
@@ -1184,9 +1190,10 @@ describe('RoomView', () => {
       const row = container.querySelector('[data-message-id="room-hover-fade"][data-message-body]')!
       expect(row).toHaveClass('message-hover-surface')
       expect(row).not.toHaveAttribute('data-hover-disabled')
-      expect(row.querySelector('[data-message-toolbar]')).toHaveClass('opacity-0')
+      expect(row.querySelector('[data-message-toolbar]')).toBeNull()
       expect(row.querySelector('.max-h-\\[500px\\]')).toBeInTheDocument()
       expect(row.querySelector('.pointer-events-none[style]')).toBeInTheDocument()
+      await waitFor(() => expect(row.querySelector('[data-message-toolbar]')).toHaveClass('opacity-0'))
     } finally {
       height.mockRestore()
     }

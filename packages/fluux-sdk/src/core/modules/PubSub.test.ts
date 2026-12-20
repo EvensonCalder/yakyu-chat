@@ -293,6 +293,51 @@ describe('PubSub Module', () => {
     })
   })
 
+  describe('pinned conversations incoming notify', () => {
+    const pinnedEvent = (from: string, pins: Array<{ jid: string; type: string }>) =>
+      createMockElement('message', { from, to: 'user@example.com' }, [
+        {
+          name: 'event',
+          attrs: { xmlns: 'http://jabber.org/protocol/pubsub#event' },
+          children: [{
+            name: 'items',
+            attrs: { node: 'urn:xmpp:fluux:pinned-conversations:0' },
+            children: [{
+              name: 'item',
+              attrs: { id: 'current' },
+              children: [{
+                name: 'pinned',
+                attrs: { xmlns: 'urn:xmpp:fluux:pinned-conversations:0' },
+                children: pins.map((p) => ({ name: 'pin', attrs: p })),
+              }],
+            }],
+          }],
+        },
+      ])
+
+    it('emits pinned:synced for a list published on our own node', async () => {
+      await connectClient()
+      mockXmppClientInstance._emit('stanza', pinnedEvent('user@example.com', [
+        { jid: 'alice@example.com', type: 'chat' },
+        { jid: 'team@conference.example.com', type: 'room' },
+      ]))
+      expect(emitSDKSpy).toHaveBeenCalledWith('pinned:synced', {
+        pins: [
+          { jid: 'alice@example.com', kind: 'chat' },
+          { jid: 'team@conference.example.com', kind: 'room' },
+        ],
+      })
+    })
+
+    it('ignores a pinned list spoofed from another account', async () => {
+      await connectClient()
+      mockXmppClientInstance._emit('stanza', pinnedEvent('attacker@evil.com', [
+        { jid: 'evil@example.com', type: 'chat' },
+      ]))
+      expect(emitSDKSpy).not.toHaveBeenCalledWith('pinned:synced', expect.anything())
+    })
+  })
+
   describe('MDS incoming notify (XEP-0490)', () => {
     const mdsEvent = (from: string, itemsChildren: Array<Record<string, unknown>>) =>
       createMockElement('message', { from, to: 'user@example.com' }, [

@@ -1,6 +1,6 @@
 // @scope.file sdk.hooks.use_connection_status
 // @hash sha256:19dba8850c91c38a
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Expose a minimal connection lifecycle subscription (status, jid, error, discoveryFailure, and status booleans) to avoid handshake re-render bursts caused by subscribing to the full connection store.
 import type { ConnectionErrorKind } from '../core/modules/transportErrors'
 import type { DiscoveryFailure } from '../core/types/connection'

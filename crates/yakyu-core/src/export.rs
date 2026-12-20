@@ -1,12 +1,12 @@
 // @scope.file yakyu_core.export
 // @hash sha256:9c9643b8acbe27c0
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
 // @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
 // @ref default yakyu_store.models sha256:51c023e139129147
-// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_core.lib sha256:e8dcb231749dfbdb
 // Native-only CLI plaintext history exporter supporting Markdown, TXT, JSON, JSONL, and RFC 4180 CSV with conversation/time filtering, optional attachment download and XEP-0454 `aesgcm://` decryption, path-traversal filename sanitization, and atomic Unix `0o600` file writes.
 
 #![cfg(not(target_arch = "wasm32"))]

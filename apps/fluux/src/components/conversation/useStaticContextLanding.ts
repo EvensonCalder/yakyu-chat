@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.use_static_context_landing
 // @hash sha256:91449006149f3d84
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // Lands read-only static context previews (such as search or Saved previews) onto a target row and re-asserts position across asynchronous row sizing until stable or user-scrolled. Keys strictly on target identity and holding state rather than message count so loading older context never yanks the reader back.
 import { noteScrollWrite } from './scrollGestureTelemetry'
 import { useEffect, type RefObject } from 'react'

@@ -64,10 +64,38 @@
         "expired": "Serverens sertifikat er utløpt. Kontakt serveradministratoren. Hvis adressen er feil, rediger serverfeltet nedenfor.",
         "nameMismatch": "Serverens sertifikat ble utstedt for et annet vertsnavn. Sjekk serveradressen nedenfor eller kontakt serveradministratoren.",
         "untrusted": "Serverens sertifikat er selvsignert eller utstedt av en ukjent myndighet, så det kan ikke stoles på. Sjekk serveradressen eller kontakt serveradministratoren.",
-        "generic": "Serverens sikkerhetssertifikat kunne ikke bekreftes. Sjekk serveradressen nedenfor eller kontakt serveradministratoren."
+        "generic": "Serverens sikkerhetssertifikat kunne ikke bekreftes. Sjekk serveradressen nedenfor eller kontakt serveradministratoren.",
+        "retryLeaf": "Serveren viste ikke sertifikatet du nettopp kontrollerte. Koble til på nytt for å kontrollere gjeldende sertifikat.",
+        "changed": "Serverens sikkerhetssertifikat kunne ikke bekreftes. Sjekk serveradressen nedenfor eller kontakt serveradministratoren."
       }
     },
-    "advancedMode": "Avansert modus"
+    "advancedMode": "Avansert modus",
+    "certificate": {
+      "keyChangedTitle": "Servernøkkelen er endret",
+      "trustedKey": "Klarert servernøkkel",
+      "forgetKey": "Glem servernøkkelen",
+      "mobileIntro": "Sammenlign SHA-256-fingeravtrykket med det du får fra serveradministratoren via en pålitelig kanal. Ikke kopier fingeravtrykket som vises her.",
+      "review": "Se gjennom sertifikatet",
+      "intro": "Sammenlign servernøkkelens fingeravtrykk med det fra serveradministratoren.",
+      "account": "Konto",
+      "domain": "Server",
+      "address": "Adresse",
+      "validity": "Gyldig fra {{from}} til {{to}}",
+      "fingerprint": "Servernøkkelens fingeravtrykk (SHA-256)",
+      "paste": "Fingeravtrykk fra serveradministratoren (valgfritt)",
+      "risk": "Uten å sammenligne fingeravtrykket kan den som avskjærer forbindelsen, vise en annen nøkkel.",
+      "mismatch": "Fingeravtrykket samsvarer ikke.",
+      "trust": "Stol på det og prøv igjen",
+      "cancel": "Avbryt",
+      "changedTitle": "Sertifikatet er endret",
+      "trusted": "Sertifikat du stolte på",
+      "sent": "Sertifikat serveren sendte",
+      "forget": "Glem sertifikatet",
+      "forgotten": "Neste pålogging bruker de vanlige sertifikatkontrollene.",
+      "notReviewable": "Dette sertifikatet er utløpt eller utstedt til et annet navn, så det kan ikke stoles på.",
+      "failed": "Dette trinnet kunne ikke fullføres: {{error}}"
+    },
+    "browserTlsHint": "Nettleseren din styrer TLS for sikre WebSocket-tilkoblinger (wss://). Yakyu Chat kan ikke angi et minimum her."
   },
   "sidebar": {
     "updateAvailable": "Oppdatering tilgjengelig",
@@ -965,7 +993,9 @@
       "deleteConfirmTitle": "Slette {{count}} meldinger?",
       "deleteConfirmBody": "Dette trekker tilbake de valgte meldingene for alle i samtalen.",
       "deletePartialFailed": "Kunne ikke slette {{count}} meldinger"
-    }
+    },
+    "originalMessageNotFound": "Den opprinnelige meldingen ble ikke funnet",
+    "fileTypeText": "Tekstfil"
   },
   "dates": {
     "today": "I dag",
@@ -1018,7 +1048,8 @@
       "storage": "Medier bufret på denne enheten og plassen de bruker.",
       "updates": "Hold Yakyu Chat oppdatert.",
       "mcp": "Innstillinger for den lokale Claude-broen.",
-      "advanced": "Utviklerverktøy og diagnostikk."
+      "advanced": "Utviklerverktøy og diagnostikk.",
+      "about": "Versjon, bygginformasjon og hjelpelinker."
     },
     "groups": {
       "general": "Generelt",
@@ -1584,7 +1615,9 @@
       "enable": "Slå på avansert modus",
       "enableDescription": "Viser tilkoblings- og diagnoseverktøy.",
       "disableDescription": "Slå av avansert modus for å skjule denne delen.",
-      "disable": "Slå av avansert modus"
+      "disable": "Slå av avansert modus",
+      "consoleSettingsLocation": "Slå på avansert modus, og velg Vis konsoll her eller bruk kommandopaletten.",
+      "minimumLocation": "Laveste tilkoblingsnivå vises på påloggingsskjermen og, etter pålogging, under Tilkobling i Profil › Konto."
     },
     "systemTray": {
       "title": "Systemstatusfelt",
@@ -1697,7 +1730,7 @@
       "version": "TLS-versjon",
       "suite": "Krypteringspakke",
       "group": "Nøkkelutvekslingsgruppe",
-      "identity": "Bekreftelse av serverens identitet",
+      "identity": "Serverens identitet",
       "identity_verified": "Bekreftet",
       "identity_bypassed": "Omgått",
       "identity_unknown": "Ikke tilgjengelig",
@@ -1705,7 +1738,8 @@
       "retired-draft": "Tilbaketrukket utkast til nøkkelutveksling; ikke nødvendigvis knekt",
       "prohibited-rc4": "RC4-pakke forbudt av RFC 7465",
       "hybridNote": "Nivå 3 gjelder nøkkelutveksling, ikke postkvanteautentisering av serveren.",
-      "reportingOnly": "Den aktive tilkoblingens nivå er atskilt fra det valgte minimumet."
+      "reportingOnly": "Den aktive tilkoblingens nivå er atskilt fra det valgte minimumet.",
+      "identity_pinned": "Klarert servernøkkel"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1719,7 +1753,10 @@
     "company": "Bedrift",
     "email": "E-post",
     "country": "Land",
-    "saveFieldError": "Kunne ikke lagre profilfeltet"
+    "saveFieldError": "Kunne ikke lagre profilfeltet",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Klarert sertifikat",
+    "trustedCertificateDescription": "Du stolte på dette serversertifikatet for {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP-konsoll",
@@ -1830,7 +1867,9 @@
     "createQuickChat": "Opprett hurtigchat",
     "goTo": "Gå til...",
     "closeModalPanelBlur": "Lukk vindu/panel/fjern fokus",
-    "quitApp": "Avslutt appen"
+    "quitApp": "Avslutt appen",
+    "closeConversation": "Lukk samtalen",
+    "togglePin": "Fest eller løsne samtalen"
   },
   "upload": {
     "attachFile": "Legg ved fil",
@@ -2325,7 +2364,8 @@
   },
   "preview": {
     "fetchFailed": "Kunne ikke hente forhåndsvisning",
-    "loadFailed": "Kunne ikke laste inn forhåndsvisning"
+    "loadFailed": "Kunne ikke laste inn forhåndsvisning",
+    "archive": "Arkiv"
   },
   "download": {
     "failed": "Nedlastingen mislyktes"
@@ -2339,6 +2379,34 @@
     "description": "Gjelder denne kontoen på denne enheten.",
     "invalid": "Lagret minimum er ugyldig eller støttes ikke",
     "failureTitle": "Tilkoblingsminimum ikke oppfylt",
-    "failureBody": "Ingen innloggingsdata ble sendt. Prøv igjen eller rediger serveren uten å endre minimumsgrensen."
+    "failureBody": "Ingen innloggingsdata ble sendt. Prøv igjen eller rediger serveren uten å endre minimumsgrensen.",
+    "level1Option": "Nivå 1 eller høyere — TLS 1.2+",
+    "level2Option": "Nivå 2 eller høyere — TLS 1.3",
+    "level3Option": "Kun nivå 3 — Hybrid-TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "Om TLS-nivåer",
+    "minimumTitle": "Om minimumsnivåer",
+    "rule": "Hvis du angir et minimum, blokkerer Yakyu Chat innlogging når forbindelsen ikke oppfyller det.",
+    "scope": "Disse nivåene beskriver TLS mellom Yakyu Chat og serveren din, ikke ende-til-ende-kryptering av meldinger eller forbindelser mellom servere.",
+    "requirements": "Nivå 1–3 krever en bekreftet serveridentitet, en godkjent chifferpakke og en godkjent metode for nøkkelutveksling. En nøkkel du stoler på for denne kontoen, kan bekrefte serverens identitet.",
+    "requirementsMobile": "Nivå 1–3 krever en bekreftet serveridentitet, en godkjent chifferpakke og en godkjent metode for nøkkelutveksling. En nøkkel du stoler på for denne kontoen, kan bekrefte serverens identitet. Tilkoblingen må fortsatt oppfylle krypteringskravene for nivået.",
+    "level": "Nivå {{level}}",
+    "level1": "TLS 1.2 med klassisk nøkkelutveksling.",
+    "level2": "TLS 1.3 med klassisk nøkkelutveksling.",
+    "level3": "TLS 1.3 med hybrid postkvante-nøkkelutveksling (klassisk og ML-KEM).",
+    "level0": "Nivå 0 varsler om en foreldet algoritme; det kan ikke velges som minimum.",
+    "none": "Beholder vanlig forhandling uten å legge til et krav om TLS-nivå.",
+    "accept1": "Godtar nivå 1, 2 og 3.",
+    "accept2": "Godtar nivå 2 og 3.",
+    "accept3": "Godtar bare nivå 3.",
+    "availability": "Nye valg avhenger av hva denne appversjonen kan håndheve, ikke av det nåværende forbindelsesnivået."
+  },
+  "pins": {
+    "pinChat": "Fest chat",
+    "unpinChat": "Løsne chat",
+    "pinRoom": "Fest rom",
+    "unpinRoom": "Løsne rom",
+    "pinned": "Festet"
   }
 }

@@ -1,5 +1,6 @@
 // @scope.file tauri_ext.nse_openpgp.src.lib
-// @hash sha256:c474ff7447488199
+// @hash sha256:eea93eb4a579e4c1
+// @ref.ignore tls_trust_policy.certificate_pin : OpenPGP fingerprint method shares name with certificate_pin::fingerprint
 // Core library and C FFI entrypoints (fluux_nse_new/cancel/free/preview, plus run/provision/invalidate) for bounded, read-only iOS NSE XMPP/MAM fetching and OpenPGP (OX) preview decryption.
 // Enforces strict deadline/size bounds, authenticated sender signature verification against pinned peer certificates, opt-in gating, and FAST token lifecycle reporting.
 //! A bounded, read-only XMPP/MAM fetch and authenticated OX preview for the iOS NSE.

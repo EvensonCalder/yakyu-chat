@@ -1,8 +1,8 @@
 // @scope.file app.components.conversation.tanstack_message_virtualizer
-// @hash sha256:c8b0dcd9883f3487
+// @hash sha256:0622a0563f083417
 // @ref default app.components.conversation.tanstack_virtual_bridge sha256:0df0582f8625235b
 // @ref default app.components.emoji.picker_input sha256:577c18382b09469a
-// @ref ui.file_attachments sha256:14f7a354ea0e19cc : Recognize a preview that has acquired its intrinsic dimensions during async decode.
+// @ref ui.file_attachments sha256:f7ff8436b3d844fa : Recognize a preview that has acquired its intrinsic dimensions during async decode.
 // Wraps @tanstack/react-virtual into the app's MessageVirtualizer contract with staged entry-to-steady overscan, rAF offset polling, and owner-leased scroll writes. Coordinates library scroll adjustments and iOS gesture/clamped-write state through tanstackVirtualBridge.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -184,7 +184,7 @@ interface Args {
   /** Only the stable `key` per row is needed — the adapter is agnostic to item kind
    *  (date/message/header/footer all window uniformly). The caller renders by kind. */
   items: readonly { key: string }[]
-  indexById: Map<string, number>
+  indexById: Pick<ReadonlyMap<string, number>, 'get'>
   scrollRef: React.RefObject<HTMLElement | null>
   /** Flat constant (px) or a per-index function. Default: 64.
    *  See refreshEstimates for applying changed metrics to unmeasured rows. */
@@ -338,12 +338,27 @@ export function useTanstackMessageVirtualizer({
     if (activity.active) reportMotion(instance, top, false)
     else offsetCbRef.current?.(top, false)
   }, [reportMotion])
+  // TanStack notifies on a change of isScrolling even when the visible range
+  // stays put. The list doesn't render that flag, but TanStack must still see
+  // every offset for direction, inertia and write reconciliation.
+  const motionRangeRef = useRef<Virtualizer<HTMLElement, Element>['range']>(null)
   const observeOffset = useCallback(
     (instance: Virtualizer<HTMLElement, Element>, cb: (offset: number, isScrolling: boolean) => void) => {
-      offsetCbRef.current = cb
+      const report = (offset: number, scrolling: boolean) => {
+        const previous = motionRangeRef.current
+        // A held iOS correction can shift every row without changing the range.
+        motionRangeRef.current = instance.isScrolling !== scrolling && !heldOffset(instance)
+          ? instance.range : null
+        try {
+          cb(offset, scrolling)
+        } finally {
+          motionRangeRef.current = previous
+        }
+      }
+      offsetCbRef.current = report
       const activity: ScrollActivity = { active: false }
       scrollActivityRef.current = activity
-      const cleanup = observeElementOffsetWithRaf(instance, cb, activity)
+      const cleanup = observeElementOffsetWithRaf(instance, report, activity)
       return () => {
         offsetCbRef.current = null
         cleanup?.()
@@ -557,6 +572,12 @@ export function useTanstackMessageVirtualizer({
   // Flush once after the whole resize batch, not during its interim scroll reports or refs.
   const onChange = virtualizer.options.onChange
   if (onChange) virtualizer.options.onChange = (instance, sync) => {
+    const before = motionRangeRef.current
+    // A synchronous React commit can itself measure rows. Only the offset
+    // notification is eligible to skip, never a nested measurement or resize.
+    motionRangeRef.current = null
+    if (before && !resizeGrowthPendingRef.current && !heldOffset(instance)
+      && before.startIndex === instance.range?.startIndex && before.endIndex === instance.range.endIndex) return
     const flushGrowth = resizeGrowthPendingRef.current && !committingRef.current && !isMeasuringResizeBatch(instance)
     if (flushGrowth) resizeGrowthPendingRef.current = false
     onChange(instance, sync || flushGrowth)

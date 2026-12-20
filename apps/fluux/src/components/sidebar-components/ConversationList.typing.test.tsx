@@ -39,6 +39,7 @@ vi.mock('@/stores/settingsStore', () => ({
 const h = vi.hoisted(() => ({ conversation: null as Conversation | null }))
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useConnectionStore: (selector: (s: { status: string }) => unknown) =>
     selector({ status: 'online' }),
   useChatStore: (selector: (s: {

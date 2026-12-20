@@ -64,10 +64,38 @@
         "expired": "Serveri sertifikaat on aegunud. Võta ühendust serveri administraatoriga. Kui aadress on vale, muuda allpool olevat serverivälja.",
         "nameMismatch": "Serveri sertifikaat on väljastatud teisele hosti nimele. Kontrolli allpool olevat serveri aadressi või võta ühendust serveri administraatoriga.",
         "untrusted": "Serveri sertifikaat on iseallkirjastatud või väljastatud tundmatu asutuse poolt, seega ei saa seda usaldada. Kontrolli serveri aadressi või võta ühendust serveri administraatoriga.",
-        "generic": "Serveri turvasertifikaati ei õnnestunud kontrollida. Kontrolli allpool olevat serveri aadressi või võta ühendust serveri administraatoriga."
+        "generic": "Serveri turvasertifikaati ei õnnestunud kontrollida. Kontrolli allpool olevat serveri aadressi või võta ühendust serveri administraatoriga.",
+        "retryLeaf": "Server ei esitanud äsja kontrollitud sertifikaati. Praeguse sertifikaadi kontrollimiseks looge uuesti ühendus.",
+        "changed": "Serveri turvasertifikaati ei õnnestunud kontrollida. Kontrolli allpool olevat serveri aadressi või võta ühendust serveri administraatoriga."
       }
     },
-    "advancedMode": "Täpsem režiim"
+    "advancedMode": "Täpsem režiim",
+    "certificate": {
+      "keyChangedTitle": "Serveri võti on muutunud",
+      "trustedKey": "Usaldatud serverivõti",
+      "forgetKey": "Unusta serverivõti",
+      "mobileIntro": "Võrdle SHA-256 sõrmejälge sellega, mille said serveri administraatorilt usaldusväärse kanali kaudu. Ära kopeeri siin kuvatud sõrmejälge.",
+      "review": "Vaata sertifikaat üle",
+      "intro": "Võrdle serverivõtme sõrmejälge serveri administraatorilt saadud sõrmejäljega.",
+      "account": "Konto",
+      "domain": "Server",
+      "address": "Aadress",
+      "validity": "Kehtib alates {{from}} kuni {{to}}",
+      "fingerprint": "Serverivõtme sõrmejälg (SHA-256)",
+      "paste": "Sõrmejälg serveri administraatorilt (valikuline)",
+      "risk": "Kui sa sõrmejälge ei võrdle, võib ühenduse pealtkuulaja esitada teise võtme.",
+      "mismatch": "Sõrmejälg ei ühti.",
+      "trust": "Usalda ja proovi uuesti",
+      "cancel": "Tühista",
+      "changedTitle": "Sertifikaat muutus",
+      "trusted": "Sertifikaat, mida usaldasid",
+      "sent": "Sertifikaat, mille server saatis",
+      "forget": "Unusta sertifikaat",
+      "forgotten": "Järgmine sisselogimine kasutab tavalisi sertifikaadikontrolle.",
+      "notReviewable": "See sertifikaat on aegunud või välja antud teisele nimele, seega ei saa seda usaldada.",
+      "failed": "Seda sammu ei õnnestunud lõpule viia: {{error}}"
+    },
+    "browserTlsHint": "Sinu brauser juhib turvaliste WebSocketi ühenduste (wss://) TLS-i. Yakyu Chat ei saa siin miinimumtaset määrata."
   },
   "sidebar": {
     "updateAvailable": "Uuendus saadaval",
@@ -967,7 +995,9 @@
       "deleteConfirmTitle": "Kas kustutada {{count}} sõnumit?",
       "deleteConfirmBody": "See tühistab valitud sõnumid vestluses kõigi jaoks.",
       "deletePartialFailed": "{{count}} sõnumit ei õnnestunud kustutada"
-    }
+    },
+    "originalMessageNotFound": "Algset sõnumit ei leitud",
+    "fileTypeText": "Tekstifail"
   },
   "dates": {
     "today": "Täna",
@@ -1020,7 +1050,8 @@
       "storage": "Selles seadmes vahemällu salvestatud meedia ja selle kasutatav ruum.",
       "updates": "Hoia Yakyu Chat ajakohasena.",
       "mcp": "Kohaliku Claude'i silla seaded.",
-      "advanced": "Arendaja tööriistad ja diagnostika."
+      "advanced": "Arendaja tööriistad ja diagnostika.",
+      "about": "Versioon, järgu teave ja abilingid."
     },
     "groups": {
       "general": "Üldine",
@@ -1586,7 +1617,9 @@
       "enable": "Lülita täpsem režiim sisse",
       "enableDescription": "Kuvab ühendus- ja diagnostikatööriistad.",
       "disableDescription": "Peida see jaotis, lülitades täpsema režiimi välja.",
-      "disable": "Lülita täpsem režiim välja"
+      "disable": "Lülita täpsem režiim välja",
+      "consoleSettingsLocation": "Luba täpsem režiim ja vali siin konsooli kuvamine või kasuta käsupaletti.",
+      "minimumLocation": "Minimaalne ühenduse tase kuvatakse sisselogimisekraanil ning pärast sisselogimist jaotises Ühendus alajaotuses Profiil › Konto."
     },
     "systemTray": {
       "title": "Süsteemisalv",
@@ -1699,7 +1732,7 @@
       "version": "TLS-i versioon",
       "suite": "Šifrikomplekt",
       "group": "Võtmevahetusrühm",
-      "identity": "Serveri identiteedi kontroll",
+      "identity": "Serveri identiteet",
       "identity_verified": "Kontrollitud",
       "identity_bypassed": "Vahele jäetud",
       "identity_unknown": "Pole saadaval",
@@ -1707,7 +1740,8 @@
       "retired-draft": "Tagasivõetud võtmevahetuse kavand; mitte tingimata murtud",
       "prohibited-rc4": "RFC 7465-ga keelatud RC4-komplekt",
       "hybridNote": "Tase 3 käsitleb võtmevahetust, mitte serveri postkvantautentimist.",
-      "reportingOnly": "Aktiivse ühenduse tase on valitud miinimumist eraldi."
+      "reportingOnly": "Aktiivse ühenduse tase on valitud miinimumist eraldi.",
+      "identity_pinned": "Usaldatud serverivõti"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1721,7 +1755,10 @@
     "company": "Ettevõte",
     "email": "E-post",
     "country": "Riik",
-    "saveFieldError": "Profiilivälja salvestamine ebaõnnestus"
+    "saveFieldError": "Profiilivälja salvestamine ebaõnnestus",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Usaldatud sertifikaat",
+    "trustedCertificateDescription": "Usaldasid seda serveri sertifikaati domeenile {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP konsool",
@@ -1832,7 +1869,9 @@
     "createQuickChat": "Loo kiirvestlus",
     "goTo": "Mine...",
     "closeModalPanelBlur": "Sulge aken/paneel/eemalda fookus",
-    "quitApp": "Sulge rakendus"
+    "quitApp": "Sulge rakendus",
+    "closeConversation": "Sulge vestlus",
+    "togglePin": "Kinnita vestlus või eemalda kinnitus"
   },
   "upload": {
     "attachFile": "Lisa fail",
@@ -2327,7 +2366,8 @@
   },
   "preview": {
     "fetchFailed": "Eelvaate toomine ebaõnnestus",
-    "loadFailed": "Eelvaate laadimine ebaõnnestus"
+    "loadFailed": "Eelvaate laadimine ebaõnnestus",
+    "archive": "Arhiiv"
   },
   "download": {
     "failed": "Allalaadimine ebaõnnestus"
@@ -2341,6 +2381,34 @@
     "description": "Kehtib selle konto kohta selles seadmes.",
     "invalid": "Salvestatud miinimum on vigane või toetamata",
     "failureTitle": "Ühenduse miinimum ei ole täidetud",
-    "failureBody": "Sisselogimisandmeid ei saadetud. Proovi uuesti või muuda serverit miinimumi muutmata."
+    "failureBody": "Sisselogimisandmeid ei saadetud. Proovi uuesti või muuda serverit miinimumi muutmata.",
+    "level1Option": "Tase 1 või kõrgem — TLS 1.2+",
+    "level2Option": "Tase 2 või kõrgem — TLS 1.3",
+    "level3Option": "Ainult tase 3 — Hübriidne TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "TLS-i tasemetest",
+    "minimumTitle": "Miinimumtasemetest",
+    "rule": "Kui määrad miinimumi, blokeerib Yakyu Chat sisselogimise, kui ühendus seda ei täida.",
+    "scope": "Need tasemed kirjeldavad TLS-i Yakyu Chati ja sinu serveri vahel, mitte sõnumite läbivat krüptimist ega serveritevahelisi ühendusi.",
+    "requirements": "Tasemed 1–3 nõuavad kinnitatud serveri identiteeti, heakskiidetud šifrikomplekti ja heakskiidetud võtmevahetusmeetodit. Selle konto usaldatud võti võib kinnitada serveri identiteeti.",
+    "requirementsMobile": "Tasemed 1–3 nõuavad kinnitatud serveri identiteeti, heakskiidetud šifrikomplekti ja heakskiidetud võtmevahetusmeetodit. Selle konto usaldatud võti võib kinnitada serveri identiteeti. Ühendus peab endiselt täitma taseme krüptimisnõuded.",
+    "level": "Tase {{level}}",
+    "level1": "TLS 1.2 klassikalise võtmevahetusega.",
+    "level2": "TLS 1.3 klassikalise võtmevahetusega.",
+    "level3": "TLS 1.3 hübriidse kvantijärgse võtmevahetusega (klassikaline ja ML-KEM).",
+    "level0": "Tase 0 hoiatab aegunud algoritmi eest; seda ei saa valida miinimumiks.",
+    "none": "Säilitab tavalise läbirääkimise TLS-i tasemenõuet lisamata.",
+    "accept1": "Lubab tasemeid 1, 2 ja 3.",
+    "accept2": "Lubab tasemeid 2 ja 3.",
+    "accept3": "Lubab ainult taset 3.",
+    "availability": "Uued valikud sõltuvad sellest, mida see rakenduse versioon suudab jõustada, mitte praeguse ühenduse tasemest."
+  },
+  "pins": {
+    "pinChat": "Kinnita vestlus",
+    "unpinChat": "Eemalda vestluse kinnitus",
+    "pinRoom": "Kinnita jututuba",
+    "unpinRoom": "Eemalda jututoa kinnitus",
+    "pinned": "Kinnitatud"
   }
 }

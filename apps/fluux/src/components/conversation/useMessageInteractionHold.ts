@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.use_message_interaction_hold
 // @hash sha256:f9da5b56e6fedfb6
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.hooks.use_has_hover sha256:0f08b8fd6b885efb
 // Provides MessageInteractionContext and per-row useMessageInteractionHeld subscription tracking hovered, text-selected, or open-menu message rows. Uses useSyncExternalStore so ownership transitions re-render only the outgoing and incoming row rather than the full message list.
 

@@ -1,5 +1,5 @@
 // @scope.file app.components.room_view
-// @hash sha256:52db3eeb07c1ddea
+// @hash sha256:3d91652ae8e4276f
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
@@ -8,10 +8,13 @@
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
 // @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.room_loading_state sha256:b5b1c0010d5012d4
 // @ref default app.components.conversation.room_mention_identities sha256:bae153444e30acd4
-// @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
+// @ref default app.components.conversation.room_sender_resolution sha256:75f5bbac1f82fd2c
+// @ref default app.components.conversation.room_toolbar_gate sha256:6e7e813c07263fab
+// @ref default app.components.room_read_markers sha256:39e6da6e8bdcb6af
+// @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
 // @ref default app.components.room_bulk_moderation sha256:ba8f34c8f18533df
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
@@ -40,13 +43,13 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
 // @ref default sdk.hooks.use_metadata_subscriptions sha256:09337a46ecb29c28
 // @ref default sdk.hooks.use_polls sha256:92e7cf87426b09fc
 // @ref default sdk.hooks.use_referenced_message sha256:3c3e5188200672c2
-// @ref default sdk.hooks.use_room_active sha256:21e1f5c1deceb14d
+// @ref default sdk.hooks.use_room_active sha256:26fd549d42c49eb3
 // @ref default sdk.hooks.use_room_management sha256:a93886e1aca7eaa7
 // @ref default sdk.hooks.use_room_message_snapshots sha256:b03260f8bde7f2cf
 // @ref default sdk.hooks.use_room_moderation sha256:39e0e09ae306441d
@@ -54,7 +57,7 @@
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.stores.shared.draft_state sha256:f31d6e4ffaa1cf2f
 // @ref default sdk.utils.muc_permissions sha256:f394fc9d0def094c
@@ -73,14 +76,14 @@ import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
 import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
 import { getDateLocale } from '@/utils/dateFormat'
 import { SpamModerationOption } from './SpamModerationOption'
-import { RoomReadBadge } from './RoomReadMarkers'
+import { RoomReadBadge, roomReadMarkerPresentation } from './RoomReadMarkers'
 import type { GapInterval, MessageRowRef, RoomReadMarkers } from '@fluux/sdk'
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useId, useMemo, useSyncExternalStore, memo, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { shallow } from 'zustand/shallow'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
-import { getRoomModerationId, archiveReference, senderReference, useRoomActive, usePolls, useRoomModeration, useRoomManagement, useRoomEntity, useContactIdentities, getBareJid, generateConsistentColorHexSync, createMessageLookup, useReferencedMessage, useRoomMessageSnapshots, resolveRoomMessageSnapshot, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions, canKick, canBan, getAvailableAffiliations, getAvailableRoles, getMyReactions, WhisperCounterpartGoneError, type RoomMessage, type Room, type RoomOccupant, type MentionReference, type ChatStateNotification, type ContactIdentity, type FileAttachment, type RoomAffiliation, type RoomRole, type PollData } from '@fluux/sdk'
+import { findMentionRanges, roomSelectors, getRoomModerationId, archiveReference, senderReference, useRoomActive, usePolls, useRoomModeration, useRoomManagement, useRoomEntity, useContactIdentities, getBareJid, generateConsistentColorHexSync, createMessageLookup, useReferencedMessage, useRoomMessageSnapshots, resolveRoomMessageSnapshot, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions, canKick, canBan, getAvailableAffiliations, getAvailableRoles, getMyReactions, WhisperCounterpartGoneError, type RoomMessage, type Room, type RoomOccupant, type MentionReference, type ChatStateNotification, type ContactIdentity, type FileAttachment, type RoomAffiliation, type RoomRole, type PollData } from '@fluux/sdk'
 import { useConnectionStore, useIgnoreStore, useRoomStore } from '@fluux/sdk/react'
 import { useSDKStores, useXMPPContext } from '@fluux/sdk'
 import type { IgnoredUser } from '@fluux/sdk/stores'
@@ -138,6 +141,7 @@ import { computeMediaAutoload } from '@/utils/mediaAutoload'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { getRoomJoinErrorMessage } from '@/utils/roomJoinError'
 import { auroraSenderColor, nickColorSeed } from '@/utils/senderColor'
+import { RoomToolbarGate } from './conversation/RoomToolbarGate'
 import type { MessageListHandle } from './conversation/messageListBoundary'
 import { messageRowId } from './conversation/messageRowIdentity'
 import { donateIOSConversation } from '@/platform/ios/shareSuggestions'
@@ -191,6 +195,17 @@ interface RoomViewProps {
   renderMobileOccupants?: (panel: React.ReactNode) => React.ReactNode
   /** Animated back navigation for the mobile member panel. */
   onCloseMobileOccupants?: () => void
+}
+
+// Keep room-wide nickname changes out of plain rows. Actions and forwards can
+// expose a different prefix after the bubble strips its fallback text.
+function needsMentionLookup(message: RoomMessage, nickname: string | undefined): boolean {
+  const { body } = message
+  if (message.mentions?.length || message.references?.length || message.forwarded) return true
+  if (!body) return false
+  if (body.includes('@') || body.startsWith('/me ') || /^[\p{L}\p{N}._-]+[,:]/u.test(body)) return true
+  // The SDK also recognizes the user's own bare nickname followed by whitespace.
+  return !!nickname && /[\s,:]/.test(body.charAt(nickname.length)) && findMentionRanges(body, nickname).length > 0
 }
 
 // Max room size for sending typing indicators (to avoid noise in large rooms)
@@ -1115,7 +1130,33 @@ function canReplyInWhisper(message: RoomMessage, target: WhisperTarget): boolean
   return target.nick === message.whisperWith
 }
 
+// Built on first read, since only a reply row needs it. The variable is reassigned outside
+// the component because React Compiler refuses to compile a component that reassigns one.
+function createLazyMessageLookup(messages: RoomMessage[]): { get: (id: string) => RoomMessage | undefined } {
+  let lookup: ReturnType<typeof createMessageLookup<RoomMessage>> | undefined
+  return {
+    get: (id) => {
+      lookup ??= createMessageLookup(messages)
+      return lookup.get(id)
+    },
+  }
+}
+
+const RoomTypingUsers = React.createContext<string[]>([])
+
+// Only the band consumes typing updates. The timeline can skip even the first and last typer.
 export const RoomMessageList = memo(function RoomMessageList({
+  typingUsers,
+  ...timeline
+}: React.ComponentProps<typeof RoomTimeline> & { typingUsers: string[] }) {
+  return (
+    <RoomTypingUsers.Provider value={typingUsers}>
+      <RoomTimeline {...timeline} />
+    </RoomTypingUsers.Provider>
+  )
+})
+
+const RoomTimeline = memo(function RoomTimeline({
   messages,
   identityMessages = messages,
   loadedMessageCount: suppliedLoadedMessageCount,
@@ -1136,7 +1177,6 @@ export const RoomMessageList = memo(function RoomMessageList({
   lastOutgoingMessageId,
   replyDisabled = false,
   whisperTarget,
-  typingUsers,
   activeReactionPickerMessageId,
   onReactionPickerChange,
   retractMessage,
@@ -1203,7 +1243,6 @@ export const RoomMessageList = memo(function RoomMessageList({
   lastOutgoingMessageId: string | null
   replyDisabled?: boolean
   whisperTarget?: WhisperTarget | null
-  typingUsers: string[]
   activeReactionPickerMessageId: string | null
   onReactionPickerChange: (messageId: string, isOpen: boolean) => void
   retractMessage: (roomJid: string, messageId: string) => Promise<void>
@@ -1244,8 +1283,9 @@ export const RoomMessageList = memo(function RoomMessageList({
   onRefreshAvatar?: (isOutgoing: boolean, bareJid: string | undefined, roomJid: string, nick: string) => void
 }) {
   const loadedMessageCount = suppliedLoadedMessageCount === undefined ? messages.length : suppliedLoadedMessageCount
-  const sharingSnapshot = useCallback(() => peerReadMarkers?.isEnabledFor(room.jid) ?? false, [peerReadMarkers, room.jid])
-  const collectViews = useSyncExternalStore(peerReadMarkers?.subscribe ?? noPeerMarkerSubscription, sharingSnapshot)
+  const sharingSnapshot = useCallback(() => peerReadMarkers ? roomReadMarkerPresentation(peerReadMarkers, room.jid) : 'hide', [peerReadMarkers, room.jid])
+  const readMarkerPresentation = useSyncExternalStore(peerReadMarkers?.subscribe ?? noPeerMarkerSubscription, sharingSnapshot)
+  const collectViews = readMarkerPresentation === 'show'
   useEffect(() => peerReadMarkers?.watchConsent(room.jid), [peerReadMarkers, room.jid])
   const { t, i18n } = useTranslation()
   const { formatTime, effectiveTimeFormat } = useTimeFormat()
@@ -1278,7 +1318,8 @@ export const RoomMessageList = memo(function RoomMessageList({
 
   // Resolve reply identities once per resident message window. The lookup
   // includes stanza/origin aliases, matching reply resolution elsewhere.
-  const messagesById = useMemo(() => createMessageLookup(messages), [messages])
+  // Only a reply row reads it, so a window without one never pays for indexing every held message.
+  const messagesById = useMemo(() => createLazyMessageLookup(messages), [messages])
 
   const previousMentionColorsRef = useRef<ReadonlyMap<string, string> | undefined>(undefined)
   const { captureAccountScope } = useSDKStores()
@@ -1392,6 +1433,7 @@ export const RoomMessageList = memo(function RoomMessageList({
       return <RoomSystemLine event={msg.systemEvent} />
     }
 
+    const needsMentions = needsMentionLookup(msg, room.nickname)
     const sender = resolveRoomSender(msg, room, contactsByJid, selfOccupant)
     const rowId = messageRowId(msg) ?? msg.id
     let reactorDetails: Readonly<Record<string, ReactorDetails>> = EMPTY_REACTOR_DETAILS
@@ -1436,7 +1478,7 @@ export const RoomMessageList = memo(function RoomMessageList({
 
     return (
       <RoomMessageBubbleWrapper
-        peerReadMarkers={collectViews ? peerReadMarkers : undefined}
+        peerReadMarkers={readMarkerPresentation === 'hide' ? undefined : peerReadMarkers}
         message={msg}
         rowId={rowId}
         showAvatar={shouldShowAvatar(groupMessages, idx)}
@@ -1463,9 +1505,9 @@ export const RoomMessageList = memo(function RoomMessageList({
         replyAvatarIdentifier={replyAvatarIdentifier}
         replyBareJid={replyBareJid}
         reactorDetails={reactorDetails}
-        knownNicks={knownNicks}
+        knownNicks={needsMentions ? knownNicks : undefined}
         contactsByJid={contactsByJid}
-        mentionColors={mentionColors}
+        mentionColors={needsMentions ? mentionColors : undefined}
         ownAvatar={ownAvatar}
         sendReaction={sendReaction}
         votePoll={votePoll}
@@ -1505,12 +1547,8 @@ export const RoomMessageList = memo(function RoomMessageList({
     )
   }
 
-  return (
+  const list = (
     <MessageList
-      // Remount the message view (fresh virtualizer + scroll refs) per room so no imperative
-      // scroll state — the @tanstack virtualizer's measurement/offset cache above all — bleeds
-      // between rooms. Restoration survives via scrollStateManager (keyed by room jid).
-      key={room.jid}
       conversationId={room.jid}
       timeline={{
         messages,
@@ -1546,7 +1584,7 @@ export const RoomMessageList = memo(function RoomMessageList({
       }}
       target={{ id: targetMessageId, onConsumed: clearTargetMessageId }}
       handleRef={listHandleRef}
-      typing={{ users: typingUsers }}
+      typing={{ users: RoomTypingUsers }}
       renderMessage={renderMessage}
       formatMessageForCopy={formatMessageForCopy}
       lastSentMessageId={lastSentMessageId}
@@ -1555,6 +1593,10 @@ export const RoomMessageList = memo(function RoomMessageList({
       extraContent={extraContent}
     />
   )
+  // Remount the message view (fresh virtualizer + scroll refs) per room so no imperative
+  // scroll state — the @tanstack virtualizer's measurement/offset cache above all — bleeds
+  // between rooms. Restoration survives via scrollStateManager (keyed by room jid).
+  return <RoomToolbarGate key={room.jid} hasMessages={messages.length > 0}>{list}</RoomToolbarGate>
 })
 
 interface RoomMessageBubbleWrapperProps {
@@ -1594,9 +1636,9 @@ interface RoomMessageBubbleWrapperProps {
   // color identical to the sender's main-message color).
   replyBareJid: string | undefined
   reactorDetails: Readonly<Record<string, ReactorDetails>>
-  knownNicks: ReadonlySet<string>
+  knownNicks?: ReadonlySet<string>
   contactsByJid: Map<string, ContactIdentity>
-  mentionColors: ReadonlyMap<string, string>
+  mentionColors?: ReadonlyMap<string, string>
   ownAvatar?: string | null
   sendReaction: (roomJid: string, messageId: string, emojis: string[]) => Promise<void>
   votePoll: (roomJid: string, messageId: string, optionEmoji: string, currentMyReactions: string[], poll: PollData, isClosed?: boolean) => Promise<void>
@@ -1798,7 +1840,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
     (originalMsg, fallbackId) => {
       if (originalMsg) return originalMsg.nick
       // For rooms, fallbackId is the full JID like room@server/nick - extract nick
-      return fallbackId ? fallbackId.split('/').pop() || 'Unknown' : 'Unknown'
+      return fallbackId?.split('/').pop() || t('contacts.unknown')
     },
     (originalMsg, fallbackId, dark) => {
       // Own messages: use the dedicated AA-safe self color
@@ -1817,7 +1859,8 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
     // Reply-target avatar resolved to primitives in the list layer (resolveReplyAvatar)
     // and passed in — so this callback reads no `room` and the row memo stays bail-able.
     () => ({ avatarUrl: replyAvatarUrl, avatarIdentifier: replyAvatarIdentifier ?? 'unknown' }),
-    isDarkMode
+    isDarkMode,
+    t
   )
 
   const getReactorName = (reactorId: string) => {
@@ -1948,6 +1991,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
         }}
         onMediaLoad={onMediaLoad}
         replyContext={replyContext}
+        roomQuotePending={message.replyTo && !message.isRetracted ? replyTarget === null : undefined}
         mentions={message.mentions}
         nickname={myNick}
         knownNicks={knownNicks}
@@ -2103,7 +2147,7 @@ interface RoomMessageInputProps {
   sendMessage: (roomJid: string, body: string, options?: { replyTo?: { id: string; to: string; fallback?: { author: string; body: string } }; references?: MentionReference[]; attachment?: FileAttachment }) => Promise<string>
   sendCorrection: (roomJid: string, messageId: string, newBody: string, attachment?: FileAttachment) => Promise<void>
   retractMessage: (roomJid: string, messageId: string) => Promise<void>
-  sendChatState: (roomJid: string, state: ChatStateNotification) => Promise<void>
+  sendChatState: (roomJid: string, state: ChatStateNotification, onWritten?: () => void) => Promise<void>
   sendWhisperChatState: (roomJid: string, nick: string, state: ChatStateNotification) => Promise<void>
   sendEasterEgg: (roomJid: string, animation: string) => Promise<void>
   sendPoll: (roomJid: string, title: string, options: string[], settings?: Partial<import('@fluux/sdk').PollSettings>, description?: string, deadline?: string, customEmojis?: string[]) => Promise<string>
@@ -2580,11 +2624,6 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
       processLinkPreview(messageId, sendText, roomJid, 'groupchat').catch(console.error)
     }
 
-    // Send active state after message (for small rooms)
-    if (shouldSendTypingNotifications) {
-      void sendChatState(roomJid, 'active')
-    }
-
     // Clear the "new messages" marker after a short delay (user is actively engaged)
     setTimeout(() => clearFirstNewMessageId(roomJid), 500)
 
@@ -2592,10 +2631,23 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
   }
 
   // Handle typing state
-  const handleTypingState = (state: 'composing' | 'paused') => {
-    const route = decideChatStateRoute(whisperTarget ?? null, shouldSendTypingNotifications)
-    if (route.target === 'whisper') void sendWhisperChatState(roomJid, route.nick, state)
-    else if (route.target === 'room') void sendChatState(roomJid, state)
+  const handleTypingState = async (state: 'composing' | 'paused') => {
+    const rooms = roomStore.getState()
+    const eligible = state === 'paused' || roomSelectors.runtimeOccupantCountFor(roomJid)(rooms) < MAX_ROOM_SIZE_FOR_TYPING
+    const route = decideChatStateRoute(whisperTarget ?? null, eligible)
+    if (route.target === 'whisper' && whisperTarget) {
+      const occupant = rooms.getRoom(roomJid)?.occupants.get(route.nick)
+      // A pending pause must not go to a different occupant who has taken the nick.
+      if (occupant && (!whisperTarget.occupantId || occupant.occupantId === whisperTarget.occupantId)) {
+        await sendWhisperChatState(roomJid, route.nick, state)
+        return true
+      }
+    } else if (route.target === 'room') {
+      let written = false
+      await sendChatState(roomJid, state, () => { written = true })
+      return written
+    }
+    return false
   }
 
   // handleValueChange and draft recovery update text and references together.
@@ -2841,6 +2893,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
         onSend={(sendText) => trackSend(handleSend(sendText))}
         onSendEasterEgg={(animation) => sendEasterEgg(roomJid, animation)}
         onCreatePoll={requiresOpenPgp || whisperTarget ? undefined : () => setShowPollCreator(true)}
+        typingConversationId={whisperTarget?.nick}
         onSendTypingState={handleTypingState}
         typingNotificationsEnabled={shouldSendTypingNotifications}
         renderInput={renderMentionInput}

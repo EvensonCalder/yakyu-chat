@@ -64,10 +64,38 @@
         "expired": "Platnosť certifikátu servera vypršala. Kontaktujte správcu servera. Ak je adresa nesprávna, upravte pole servera nižšie.",
         "nameMismatch": "Certifikát servera bol vydaný pre iné meno hostiteľa. Skontrolujte adresu servera nižšie alebo kontaktujte správcu servera.",
         "untrusted": "Certifikát servera je podpísaný sám sebou alebo vydaný neznámou autoritou, preto mu nemožno dôverovať. Skontrolujte adresu servera alebo kontaktujte správcu servera.",
-        "generic": "Bezpečnostný certifikát servera sa nepodarilo overiť. Skontrolujte adresu servera nižšie alebo kontaktujte správcu servera."
+        "generic": "Bezpečnostný certifikát servera sa nepodarilo overiť. Skontrolujte adresu servera nižšie alebo kontaktujte správcu servera.",
+        "retryLeaf": "Server nepredložil certifikát, ktorý ste práve skontrolovali. Pripojte sa znova a skontrolujte aktuálny certifikát.",
+        "changed": "Bezpečnostný certifikát servera sa nepodarilo overiť. Skontrolujte adresu servera nižšie alebo kontaktujte správcu servera."
       }
     },
-    "advancedMode": "Pokročilý režim"
+    "advancedMode": "Pokročilý režim",
+    "certificate": {
+      "keyChangedTitle": "Kľúč servera sa zmenil",
+      "trustedKey": "Dôveryhodný kľúč servera",
+      "forgetKey": "Zabudnúť kľúč servera",
+      "mobileIntro": "Porovnajte odtlačok SHA-256 s odtlačkom, ktorý ste získali od správcu servera dôveryhodným kanálom. Nekopírujte odtlačok zobrazený tu.",
+      "review": "Skontrolovať certifikát",
+      "intro": "Porovnajte odtlačok kľúča s tým, ktorý vám poskytol správca servera.",
+      "account": "Účet",
+      "domain": "Server",
+      "address": "Adresa",
+      "validity": "Platný od {{from}} do {{to}}",
+      "fingerprint": "Odtlačok kľúča servera (SHA-256)",
+      "paste": "Odtlačok od správcu servera (voliteľné)",
+      "risk": "Bez porovnania odtlačku môže niekto, kto zachytí spojenie, predložiť iný kľúč.",
+      "mismatch": "Odtlačok nesúhlasí.",
+      "trust": "Dôverovať a skúsiť znova",
+      "cancel": "Zrušiť",
+      "changedTitle": "Certifikát sa zmenil",
+      "trusted": "Certifikát, ktorému ste dôverovali",
+      "sent": "Certifikát, ktorý poslal server",
+      "forget": "Zabudnúť certifikát",
+      "forgotten": "Ďalšie prihlásenie použije obvyklé kontroly certifikátov.",
+      "notReviewable": "Platnosť tohto certifikátu vypršala alebo bol vydaný pre iné meno, preto mu nemožno dôverovať.",
+      "failed": "Tento krok sa nepodarilo dokončiť: {{error}}"
+    },
+    "browserTlsHint": "TLS pre zabezpečené pripojenia WebSocket (wss://) riadi váš prehliadač. Yakyu Chat tu nemôže nastaviť minimálnu úroveň."
   },
   "sidebar": {
     "updateAvailable": "Aktualizácia k dispozícii",
@@ -970,7 +998,9 @@
       "deleteConfirmTitle": "Odstrániť {{count}} správ?",
       "deleteConfirmBody": "Týmto sa vybrané správy stiahnu pre všetkých účastníkov konverzácie.",
       "deletePartialFailed": "Nepodarilo sa odstrániť {{count}} správ"
-    }
+    },
+    "originalMessageNotFound": "Pôvodná správa sa nenašla",
+    "fileTypeText": "Textový súbor"
   },
   "dates": {
     "today": "Dnes",
@@ -1023,7 +1053,8 @@
       "storage": "Médiá uložené vo vyrovnávacej pamäti tohto zariadenia a miesto, ktoré zaberajú.",
       "updates": "Udržujte Yakyu Chat aktuálny.",
       "mcp": "Nastavenia miestneho mosta Claude.",
-      "advanced": "Vývojárske nástroje a diagnostika."
+      "advanced": "Vývojárske nástroje a diagnostika.",
+      "about": "Verzia, informácie o zostave a odkazy na pomocníka."
     },
     "groups": {
       "general": "Všeobecné",
@@ -1589,7 +1620,9 @@
       "enable": "Aktivovať pokročilý režim",
       "enableDescription": "Zobrazí nástroje na pripojenie a diagnostiku.",
       "disableDescription": "Vypnite pokročilý režim, ak chcete túto sekciu skryť.",
-      "disable": "Vypnúť pokročilý režim"
+      "disable": "Vypnúť pokročilý režim",
+      "consoleSettingsLocation": "Zapnite pokročilý režim a potom tu vyberte zobrazenie konzoly alebo použite paletu príkazov.",
+      "minimumLocation": "Minimálna úroveň pripojenia sa zobrazuje na prihlasovacej obrazovke a po prihlásení v časti Pripojenie v Profil › Účet."
     },
     "systemTray": {
       "title": "Oznamovacia oblasť",
@@ -1702,7 +1735,7 @@
       "version": "Verzia TLS",
       "suite": "Šifrovacia sada",
       "group": "Skupina výmeny kľúčov",
-      "identity": "Overenie identity servera",
+      "identity": "Identita servera",
       "identity_verified": "Overená",
       "identity_bypassed": "Obídené",
       "identity_unknown": "Nie je k dispozícii",
@@ -1710,7 +1743,8 @@
       "retired-draft": "Stiahnutý návrh výmeny kľúčov; nemusí byť prelomený",
       "prohibited-rc4": "Sada RC4 zakázaná RFC 7465",
       "hybridNote": "Úroveň 3 sa týka výmeny kľúčov, nie postkvantového overovania servera.",
-      "reportingOnly": "Úroveň aktívneho pripojenia je oddelená od zvoleného minima."
+      "reportingOnly": "Úroveň aktívneho pripojenia je oddelená od zvoleného minima.",
+      "identity_pinned": "Dôveryhodný kľúč servera"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1724,7 +1758,10 @@
     "company": "Spoločnosť",
     "email": "E-mail",
     "country": "Krajina",
-    "saveFieldError": "Nepodarilo sa uložiť pole profilu"
+    "saveFieldError": "Nepodarilo sa uložiť pole profilu",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Dôveryhodný certifikát",
+    "trustedCertificateDescription": "Tomuto certifikátu servera pre {{domain}} ste dôverovali. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP konzola",
@@ -1835,7 +1872,9 @@
     "createQuickChat": "Vytvoriť rýchly chat",
     "goTo": "Prejsť na...",
     "closeModalPanelBlur": "Zatvoriť okno/panel/odstrániť fokus",
-    "quitApp": "Ukončiť aplikáciu"
+    "quitApp": "Ukončiť aplikáciu",
+    "closeConversation": "Zavrieť konverzáciu",
+    "togglePin": "Pripnúť alebo odopnúť konverzáciu"
   },
   "upload": {
     "attachFile": "Priložiť súbor",
@@ -2334,7 +2373,8 @@
   },
   "preview": {
     "fetchFailed": "Načítanie náhľadu zlyhalo",
-    "loadFailed": "Zobrazenie náhľadu zlyhalo"
+    "loadFailed": "Zobrazenie náhľadu zlyhalo",
+    "archive": "Archív"
   },
   "download": {
     "failed": "Sťahovanie zlyhalo"
@@ -2348,6 +2388,34 @@
     "description": "Platí pre tento účet na tomto zariadení.",
     "invalid": "Uložené minimum je neplatné alebo nepodporované",
     "failureTitle": "Minimum pripojenia nebolo splnené",
-    "failureBody": "Neboli odoslané žiadne prihlasovacie údaje. Skúste to znova alebo upravte server bez zmeny minima."
+    "failureBody": "Neboli odoslané žiadne prihlasovacie údaje. Skúste to znova alebo upravte server bez zmeny minima.",
+    "level1Option": "Úroveň 1 alebo vyššia — TLS 1.2+",
+    "level2Option": "Úroveň 2 alebo vyššia — TLS 1.3",
+    "level3Option": "Iba úroveň 3 — Hybridné TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "O úrovniach TLS",
+    "minimumTitle": "O minimálnych úrovniach",
+    "rule": "Ak nastavíte minimum, Yakyu Chat zablokuje prihlásenie, keď ho spojenie nespĺňa.",
+    "scope": "Tieto úrovne opisujú TLS medzi Yakyu Chat a vaším serverom, nie koncové šifrovanie správ ani spojenia medzi servermi.",
+    "requirements": "Úrovne 1–3 vyžadujú overenú identitu servera, schválenú šifrovaciu sadu a schválenú metódu výmeny kľúčov. Dôveryhodný kľúč pre tento účet môže overiť identitu servera.",
+    "requirementsMobile": "Úrovne 1–3 vyžadujú overenú identitu servera, schválenú šifrovaciu sadu a schválenú metódu výmeny kľúčov. Dôveryhodný kľúč pre tento účet môže overiť identitu servera. Pripojenie stále musí spĺňať požiadavky danej úrovne na šifrovanie.",
+    "level": "Úroveň {{level}}",
+    "level1": "TLS 1.2 s klasickou výmenou kľúčov.",
+    "level2": "TLS 1.3 s klasickou výmenou kľúčov.",
+    "level3": "TLS 1.3 s hybridnou postkvantovou výmenou kľúčov (klasickou a ML-KEM).",
+    "level0": "Úroveň 0 varuje pred zastaraným algoritmom; nemožno ju zvoliť ako minimum.",
+    "none": "Zachováva bežné vyjednávanie bez pridania požiadavky na úroveň TLS.",
+    "accept1": "Prijíma úrovne 1, 2 a 3.",
+    "accept2": "Prijíma úrovne 2 a 3.",
+    "accept3": "Prijíma iba úroveň 3.",
+    "availability": "Nové možnosti závisia od toho, čo táto verzia aplikácie dokáže vynútiť, nie od úrovne aktuálneho spojenia."
+  },
+  "pins": {
+    "pinChat": "Pripnúť čet",
+    "unpinChat": "Odopnúť čet",
+    "pinRoom": "Pripnúť miestnosť",
+    "unpinRoom": "Odopnúť miestnosť",
+    "pinned": "Pripnuté"
   }
 }

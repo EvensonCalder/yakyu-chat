@@ -64,10 +64,38 @@
         "expired": "Serverio sertifikatas baigė galioti. Susisiekite su serverio administratoriumi. Jei adresas neteisingas, redaguokite serverio lauką žemiau.",
         "nameMismatch": "Serverio sertifikatas išduotas kitam pagrindinio kompiuterio vardui. Patikrinkite serverio adresą žemiau arba susisiekite su serverio administratoriumi.",
         "untrusted": "Serverio sertifikatas yra pasirašytas paties arba išduotas nežinomos institucijos, todėl jo negalima pasitikėti. Patikrinkite serverio adresą arba susisiekite su serverio administratoriumi.",
-        "generic": "Nepavyko patikrinti serverio saugos sertifikato. Patikrinkite serverio adresą žemiau arba susisiekite su serverio administratoriumi."
+        "generic": "Nepavyko patikrinti serverio saugos sertifikato. Patikrinkite serverio adresą žemiau arba susisiekite su serverio administratoriumi.",
+        "retryLeaf": "Serveris nepateikė ką tik patikrinto sertifikato. Prisijunkite dar kartą ir patikrinkite dabartinį sertifikatą.",
+        "changed": "Nepavyko patikrinti serverio saugos sertifikato. Patikrinkite serverio adresą žemiau arba susisiekite su serverio administratoriumi."
       }
     },
-    "advancedMode": "Išplėstinis režimas"
+    "advancedMode": "Išplėstinis režimas",
+    "certificate": {
+      "keyChangedTitle": "Serverio raktas pasikeitė",
+      "trustedKey": "Patikimas serverio raktas",
+      "forgetKey": "Pamiršti serverio raktą",
+      "mobileIntro": "Palyginkite SHA-256 kontrolinį kodą su tuo, kurį patikimu kanalu gavote iš serverio administratoriaus. Nekopijuokite čia rodomo kodo.",
+      "review": "Peržiūrėti sertifikatą",
+      "intro": "Palyginkite rakto kontrolinį kodą su gautu iš serverio administratoriaus.",
+      "account": "Paskyra",
+      "domain": "Serveris",
+      "address": "Adresas",
+      "validity": "Galioja nuo {{from}} iki {{to}}",
+      "fingerprint": "Serverio rakto kontrolinis kodas (SHA-256)",
+      "paste": "Kontrolinis kodas iš serverio administratoriaus (neprivaloma)",
+      "risk": "Nepalyginus kontrolinio kodo, ryšį perėmęs asmuo gali pateikti kitą raktą.",
+      "mismatch": "Kontrolinis kodas nesutampa.",
+      "trust": "Pasitikėti ir bandyti dar kartą",
+      "cancel": "Atšaukti",
+      "changedTitle": "Sertifikatas pasikeitė",
+      "trusted": "Sertifikatas, kuriuo pasitikėjote",
+      "sent": "Serverio atsiųstas sertifikatas",
+      "forget": "Pamiršti sertifikatą",
+      "forgotten": "Kitas prisijungimas naudos įprastus sertifikatų patikrinimus.",
+      "notReviewable": "Šio sertifikato galiojimas baigėsi arba jis išduotas kitam vardui, todėl juo negalima pasitikėti.",
+      "failed": "Šio veiksmo atlikti nepavyko: {{error}}"
+    },
+    "browserTlsHint": "Saugių „WebSocket“ ryšių (wss://) TLS valdo jūsų naršyklė. „Yakyu Chat“ čia negali nustatyti minimalaus lygio."
   },
   "sidebar": {
     "updateAvailable": "Yra atnaujinimas",
@@ -969,7 +997,9 @@
       "deleteConfirmTitle": "Ištrinti {{count}} žinutes?",
       "deleteConfirmBody": "Pasirinktos žinutės bus atšauktos visiems pokalbio dalyviams.",
       "deletePartialFailed": "Nepavyko ištrinti {{count}} žinučių"
-    }
+    },
+    "originalMessageNotFound": "Pradinis pranešimas nerastas",
+    "fileTypeText": "Tekstinis failas"
   },
   "dates": {
     "today": "Šiandien",
@@ -1022,7 +1052,8 @@
       "storage": "Šio įrenginio podėlyje saugoma medija ir jos užimama vieta.",
       "updates": "Atnaujinkite Yakyu Chat.",
       "mcp": "Vietinio Claude tilto nustatymai.",
-      "advanced": "Kūrėjo įrankiai ir diagnostika."
+      "advanced": "Kūrėjo įrankiai ir diagnostika.",
+      "about": "Versija, darinio informacija ir pagalbos nuorodos."
     },
     "groups": {
       "general": "Bendra",
@@ -1588,7 +1619,9 @@
       "enable": "Įjungti išplėstinį režimą",
       "enableDescription": "Rodo ryšio ir diagnostikos įrankius.",
       "disableDescription": "Išjunkite išplėstinį režimą, kad paslėptumėte šį skyrių.",
-      "disable": "Išjungti išplėstinį režimą"
+      "disable": "Išjungti išplėstinį režimą",
+      "consoleSettingsLocation": "Įjunkite išplėstinę veikseną ir čia pasirinkite rodyti konsolę arba naudokite komandų paletę.",
+      "minimumLocation": "Mažiausias ryšio lygis rodomas prisijungimo ekrane, o prisijungus – skiltyje Ryšys, esančioje Profilis › Paskyra."
     },
     "systemTray": {
       "title": "Sistemos dėklas",
@@ -1701,7 +1734,7 @@
       "version": "TLS versija",
       "suite": "Šifrų rinkinys",
       "group": "Raktų apsikeitimo grupė",
-      "identity": "Serverio tapatybės tikrinimas",
+      "identity": "Serverio tapatybė",
       "identity_verified": "Patvirtinta",
       "identity_bypassed": "Praleistas",
       "identity_unknown": "Nepasiekiama",
@@ -1709,7 +1742,8 @@
       "retired-draft": "Atšauktas raktų apsikeitimo projektas; nebūtinai įveiktas",
       "prohibited-rc4": "RFC 7465 draudžiamas RC4 rinkinys",
       "hybridNote": "3 lygis apima raktų apsikeitimą, o ne pokvantinį serverio tapatybės patvirtinimą.",
-      "reportingOnly": "Aktyvaus ryšio lygis yra atskiras nuo pasirinkto minimumo."
+      "reportingOnly": "Aktyvaus ryšio lygis yra atskiras nuo pasirinkto minimumo.",
+      "identity_pinned": "Patikimas serverio raktas"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1723,7 +1757,10 @@
     "company": "Įmonė",
     "email": "El. paštas",
     "country": "Šalis",
-    "saveFieldError": "Nepavyko išsaugoti profilio lauko"
+    "saveFieldError": "Nepavyko išsaugoti profilio lauko",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Patikimas sertifikatas",
+    "trustedCertificateDescription": "Pasitikėjote šiuo serverio sertifikatu, skirtu {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP konsolė",
@@ -1834,7 +1871,9 @@
     "createQuickChat": "Sukurti greitą pokalbį",
     "goTo": "Eiti į...",
     "closeModalPanelBlur": "Uždaryti langą/skydelį/pašalinti fokusą",
-    "quitApp": "Išeiti iš programos"
+    "quitApp": "Išeiti iš programos",
+    "closeConversation": "Užverti pokalbį",
+    "togglePin": "Prisegti arba atsegti pokalbį"
   },
   "upload": {
     "attachFile": "Prisegti failą",
@@ -2333,7 +2372,8 @@
   },
   "preview": {
     "fetchFailed": "Nepavyko gauti peržiūros",
-    "loadFailed": "Nepavyko įkelti peržiūros"
+    "loadFailed": "Nepavyko įkelti peržiūros",
+    "archive": "Archyvas"
   },
   "download": {
     "failed": "Atsisiųsti nepavyko"
@@ -2347,6 +2387,34 @@
     "description": "Taikoma šiai paskyrai šiame įrenginyje.",
     "invalid": "Įrašytas minimumas netinkamas arba nepalaikomas",
     "failureTitle": "Ryšio minimumas nepasiektas",
-    "failureBody": "Prisijungimo duomenys neišsiųsti. Bandykite dar kartą arba redaguokite serverį nekeisdami minimumo."
+    "failureBody": "Prisijungimo duomenys neišsiųsti. Bandykite dar kartą arba redaguokite serverį nekeisdami minimumo.",
+    "level1Option": "1 lygis arba aukštesnis — TLS 1.2+",
+    "level2Option": "2 lygis arba aukštesnis — TLS 1.3",
+    "level3Option": "Tik 3 lygis — Hibridinis TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "Apie TLS lygius",
+    "minimumTitle": "Apie mažiausius lygius",
+    "rule": "Jei nustatote minimumą, „Yakyu Chat“ neleidžia prisijungti, kai ryšys jo neatitinka.",
+    "scope": "Šie lygiai apibūdina TLS tarp „Yakyu Chat“ ir jūsų serverio, o ne ištisinį pranešimų šifravimą ar ryšius tarp serverių.",
+    "requirements": "1–3 lygiams reikia patvirtintos serverio tapatybės, patvirtinto šifrų rinkinio ir patvirtinto raktų mainų metodo. Šiai paskyrai patikimas raktas gali patvirtinti serverio tapatybę.",
+    "requirementsMobile": "1–3 lygiams reikia patvirtintos serverio tapatybės, patvirtinto šifrų rinkinio ir patvirtinto raktų mainų metodo. Šiai paskyrai patikimas raktas gali patvirtinti serverio tapatybę. Ryšys vis tiek turi atitikti lygio šifravimo reikalavimus.",
+    "level": "{{level}} lygis",
+    "level1": "TLS 1.2 su klasikiniais raktų mainais.",
+    "level2": "TLS 1.3 su klasikiniais raktų mainais.",
+    "level3": "TLS 1.3 su hibridiniais pokvantiniais raktų mainais (klasikiniais ir ML-KEM).",
+    "level0": "0 lygis įspėja apie pasenusį algoritmą; jo negalima pasirinkti kaip minimumo.",
+    "none": "Išlaiko įprastą derinimą be papildomo TLS lygio reikalavimo.",
+    "accept1": "Priima 1, 2 ir 3 lygius.",
+    "accept2": "Priima 2 ir 3 lygius.",
+    "accept3": "Priima tik 3 lygį.",
+    "availability": "Nauji pasirinkimai priklauso nuo to, ką ši programos versija gali užtikrinti, o ne nuo dabartinio ryšio lygio."
+  },
+  "pins": {
+    "pinChat": "Prisegti pokalbį",
+    "unpinChat": "Atsegti pokalbį",
+    "pinRoom": "Prisegti kambarį",
+    "unpinRoom": "Atsegti kambarį",
+    "pinned": "Prisegta"
   }
 }

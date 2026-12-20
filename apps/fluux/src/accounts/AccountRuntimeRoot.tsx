@@ -11,7 +11,7 @@
 // @ref default app.hooks.use_desktop_notifications sha256:c1446194acc5e6b1
 // @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.hooks.use_web_push sha256:e1826164566a8479
+// @ref default app.hooks.use_web_push sha256:b65a2698b20e9074
 // @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
 // @ref default app.stores.contact_security_request_store sha256:a9e01ee8915e1a2c
 // @ref default app.stores.easter_egg_mention_store sha256:8c29736f534eb51b
@@ -21,10 +21,10 @@
 // @ref default app.stores.room_ui_store sha256:915eb30ab3839d60
 // @ref default app.stores.saved_scope_store sha256:dd7f18675b8c5399
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
-// @ref default fluux.core_bridge.adapter.client sha256:b540df130d43e9cb
+// @ref default fluux.core_bridge.adapter.client sha256:658a907317d8e1fe
 // Change the foreground presentation without replacing background clients.
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'

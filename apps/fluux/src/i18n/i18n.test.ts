@@ -90,9 +90,9 @@ describe('i18n', () => {
       expect(missing).toEqual([])
     })
 
-    it.each(nonEnglish)('%s should not have extra keys beyond English (excluding plural variants)', (code) => {
+    it.each(nonEnglish)('%s should only have extra keys for plural forms or explicit locale overrides', (code) => {
       const extra = keysByLang[code].filter(key => !enKeys.includes(key) && !isPluralVariant(key))
-      expect(extra).toEqual([])
+      expect(extra).toEqual(code === 'fr' ? ['settings.systemTray.title_windows'] : [])
     })
 
     it.each(languageCodes)('%s should not have empty translation values', (code) => {
@@ -211,8 +211,13 @@ describe('i18n', () => {
         const locValue = resolveKey(locales[code], key)
         const enPlaceholders = extractPlaceholders(enValue)
         const locPlaceholders = extractPlaceholders(locValue)
-        if (enPlaceholders.join(',') !== locPlaceholders.join(',')) {
-          mismatches.push(`${key}: expected [${enPlaceholders.join(', ')}], got [${locPlaceholders.join(', ')}]`)
+        // Singular/dual plural forms (e.g. Arabic `_one` / `_two`) may express the fixed quantity in words without `{{count}}`.
+        const isFixedQuantityPlural = /_(one|two)$/.test(key)
+        const expectedPlaceholders = isFixedQuantityPlural
+          ? enPlaceholders.filter(p => p !== 'count' || locPlaceholders.includes('count'))
+          : enPlaceholders
+        if (expectedPlaceholders.join(',') !== locPlaceholders.join(',')) {
+          mismatches.push(`${key}: expected [${expectedPlaceholders.join(', ')}], got [${locPlaceholders.join(', ')}]`)
         }
       }
       expect(mismatches).toEqual([])

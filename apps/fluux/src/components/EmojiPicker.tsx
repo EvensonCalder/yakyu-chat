@@ -1,7 +1,8 @@
 // @scope.file app.components.emoji_picker
-// @hash sha256:5dbe5b47864a1a4b
+// @hash sha256:b734fe3abdaba405
 // @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
+// @ref default app.emoji_search.search sha256:d30e4ff8e4fd8047
 // @ref default app.ui.emoji_grid_dom sha256:99970a0d6f13e9be
 // Host the native-DOM-backed <em-emoji-picker> component and idle preloader, decoupling grid scrolling from React reconciliation while managing search, category navigation, recents, and skin-tone selection.
 
@@ -53,6 +54,12 @@ import {
 } from './emoji/emojiGridDom'
 import { EmojiGlyph } from './emoji/EmojiGlyph'
 import { bundledEmojis, findBundledEmoji } from './emoji/bundledEmoji'
+import {
+  loadLocalizedEmojiSearch,
+  resolveEmojiSearchLocale,
+  type LocalizedEmojiSearch,
+} from '@/emoji-search/search'
+import type { SupportedLanguage } from '@/i18n/languages'
 
 export interface EmojiPickerProps {
   onSelect: (emoji: string) => void
@@ -119,13 +126,14 @@ function buildCategoryLabels(translate: (key: string) => string): Record<EmojiCa
  * `getByRole('button', { name: '😀', exact: true })`) continue to work seamlessly.
  */
 // @scope app.ui.emoji_picker
-// @hash sha256:a9b1eb9654b31de4
+// @hash sha256:654df44e6e80cd57
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref app.ui.emoji_grid_dom sha256:99970a0d6f13e9be : Reuse native browse and search cells, syncing their labels and artwork in place.
 // @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
-// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
+// @ref default app.emoji_search.search sha256:d30e4ff8e4fd8047
+// @ref default app.hooks.use_close_on_escape sha256:dfdae32e2a1c1ef1
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.utils.ime sha256:f8b1486f2497ca11
 // Cache matches by query and send only the current page to the native grid, keeping page changes independent of result count and page depth.
@@ -147,8 +155,27 @@ export function EmojiPicker({
   useFloatingLayerBounds(containerRef, !dynamicWidth)
   useCloseOnEscape(onClose, closeOnEscape)
 
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = resolveEmojiSearchLocale(i18n?.resolvedLanguage)
   const hasHover = useHasHover()
+  const [localizedSearchState, setLocalizedSearchState] = useState<{
+    locale: SupportedLanguage
+    search: LocalizedEmojiSearch
+  } | null>(null)
+
+  useEffect(() => {
+    if (!locale || locale === 'en') return
+    let active = true
+    void loadLocalizedEmojiSearch(locale).then((search) => {
+      if (active && search) setLocalizedSearchState({ locale, search })
+    })
+    return () => { active = false }
+  }, [locale])
+
+  const localizedSearch =
+    localizedSearchState !== null && localizedSearchState.locale === locale
+      ? localizedSearchState.search
+      : undefined
 
   const onSelectRef = useRef(onSelect)
   useEffect(() => {
@@ -245,10 +272,13 @@ export function EmojiPicker({
   const searchMatches = useMemo<readonly EmojiEntry[]>(() => {
     if (showBundled) return BUNDLED_ENTRIES
     if (!trimmedQuery) return []
-    const queryId = trimmedQuery.toLowerCase().replace(/^[\[:]+|[\]:]+$/g, '')
+    const stripped = trimmedQuery.replace(/^[\[:]+|[\]:]+$/g, '')
+    const queryId = stripped.toLowerCase()
     const custom = includeBundled && queryId ? BUNDLED_ENTRIES.filter(entry => entry.id.startsWith(queryId)) : []
-    return [...custom, ...searchEmojis(queryId, index)]
-  }, [trimmedQuery, index, includeBundled, showBundled])
+    const searchQuery = stripped || trimmedQuery
+    const standard = localizedSearch ? localizedSearch(searchQuery) : searchEmojis(queryId, index)
+    return [...custom, ...standard]
+  }, [trimmedQuery, index, includeBundled, showBundled, localizedSearch])
   const searchOffset = page * SEARCH_PAGE_SIZE
   const pageCount = Math.ceil(searchMatches.length / SEARCH_PAGE_SIZE)
   const searchHeading = t('emojiPicker.searchResults')
@@ -409,6 +439,7 @@ export function EmojiPicker({
       onMouseDown={handlePickerMouseDown}
       onKeyDownCapture={(event) => {
         if (maxHeight === undefined || event.altKey || event.ctrlKey || event.metaKey) return
+        if (isImeComposingKey(event)) return
         const input = event.nativeEvent.composedPath()[0]
         if (!(input instanceof HTMLInputElement) || input.type !== 'search') return
         // The widget owns arrow navigation, but its unhandled defaults can scroll the conversation.

@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.room_store
-// @hash sha256:b669e8816a5b102c
+// @hash sha256:441e3f8e99a9330a
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
@@ -9,7 +9,7 @@
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
-// @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
+// @ref default sdk.messages.timeline sha256:af9cf47085455485
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.stores.room_selectors sha256:3f16ade0f17d8bac
 // @ref default sdk.stores.shared.archive_save_chain sha256:cba615a458d8e04b
@@ -2987,7 +2987,8 @@ function createRoomState(
     // then let the pending and ledger retraction checks below judge it as the
     // message the client first received rather than as the channel it came by.
     const identityScope = roomScope(roomJid)
-    const held = selectRoomMergeTargets(identityScope, incoming, (get().messages.get(roomJid) ?? []).filter((current) =>
+    // A logical match shares an identity key, so only those held rows are candidates.
+    const held = selectRoomMergeTargets(identityScope, incoming, timeline.findResidentsSharingIdentity(get().messages.get(roomJid) ?? [], incoming, getRoomMessageKeys).filter((current) =>
       roomStanzaIdsMergeable(incoming, current) && sameLogicalMessage(identityScope, incoming, current)))[0]
     if (held) incoming = adoptDeliveryEvidence(backfillRoomStanzaId(incoming, held), held)
 

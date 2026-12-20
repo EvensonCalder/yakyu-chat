@@ -1,7 +1,8 @@
 // @scope.file yakyu_xmpp.transport_native
-// @hash sha256:092acd6f8828b303
+// @hash sha256:d36576d6a41edeee
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
+// @ref default yakyu_xmpp.trust sha256:3e6bd00ed7f66e06
 // Implement native Tokio + rustls XMPP TCP transport with RFC 6120 / XEP-0368 DNS SRV discovery (`_xmpps-client._tcp` Direct TLS and `_xmpp-client._tcp` STARTTLS), system + webpki root certs, and XEP-0363 HTTP PUT upload helper.
 // Compiled exclusively on non-wasm32 targets so core protocol crates remain 100% portable to browsers.
 
@@ -28,6 +29,7 @@ use crate::transport::{
     ConnectionSecurityReport, TlsAlgorithmInfo, TlsObsoleteWarning, TransportFrame, TransportMode,
     XmlStreamFramer, XmppTransport,
 };
+use crate::trust::{to_ascii_host, NativeTlsTrustContext, Route, TrustPlan};
 
 /// Candidate XMPP server endpoint discovered via DNS SRV or explicit override.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +60,8 @@ pub struct NativeTransportConfig {
     pub tls_insecure: bool,
     /// Optional per-account minimum TLS security level (`0` = no minimum, `1` = TLS 1.2+, `2` = TLS 1.3, `3` = Hybrid PQ TLS 1.3).
     pub min_security_level: u8,
+    /// Optional native SPKI certificate-pinning & interactive review context.
+    pub trust_context: Option<NativeTlsTrustContext>,
 }
 
 impl NativeTransportConfig {
@@ -71,21 +75,106 @@ impl NativeTransportConfig {
             extra_root_certs_der: Vec::new(),
             tls_insecure: false,
             min_security_level: 0,
+            trust_context: None,
         }
     }
 }
 
 /// Parse a numeric per-account minimum TLS security level (`0..=3`) into [`tls_trust_policy::Minimum`].
 pub fn parse_min_security_level(level: u8) -> Result<Minimum> {
-    match level {
-        0 => Ok(Minimum::None),
-        1 => Ok(Minimum::Level1),
-        2 => Ok(Minimum::Level2),
-        3 => Ok(Minimum::Level3),
-        _ => Err(XmppError::ConnectionPolicy(
+    Minimum::from_level(level).ok_or_else(|| {
+        XmppError::ConnectionPolicy(
             "Minimum connection level is invalid; choose a supported minimum explicitly".into(),
-        )),
+        )
+    })
+}
+
+/// Classify a TLS/transport error detail string into a stable `tls-error` class token matching
+/// the frontend `transportErrors.ts` classifier (`certificate-untrusted`, `certificate-changed`,
+/// `certificate-retry-leaf`, `certificate-expired`, `certificate-name-mismatch`, `certificate`,
+/// `timeout`, `refused`, `other`).
+pub fn classify_tls_error(error_detail: &str) -> &'static str {
+    let lower = error_detail.to_lowercase();
+    if lower.contains("certificate") || lower.contains("cert ") {
+        if lower.contains(tls_trust_policy::certificate_pin::CHANGED_MARKER) {
+            "certificate-changed"
+        } else if lower.contains("expired")
+            || lower.contains("notvalidyet")
+            || lower.contains("not valid yet")
+        {
+            "certificate-expired"
+        } else if lower.contains("notvalidforname") || lower.contains("not valid for") {
+            "certificate-name-mismatch"
+        } else if lower.contains("unknownissuer")
+            || lower.contains("unknown issuer")
+            || lower.contains("causedasendentity")
+            || lower.contains("self-signed")
+            || lower.contains("self signed")
+        {
+            "certificate-untrusted"
+        } else {
+            "certificate"
+        }
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        "timeout"
+    } else if lower.contains("refused") || lower.contains("reset") {
+        "refused"
+    } else {
+        "other"
     }
+}
+
+fn classify_tls_io_error(error: &std::io::Error, minimum: Minimum) -> &'static str {
+    if is_minimum_level_handshake_error(error, minimum) {
+        return "minimum-level";
+    }
+    if let Some(tls_err) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+    {
+        match tls_err {
+            rustls::Error::General(msg)
+                if msg
+                    .to_lowercase()
+                    .contains(tls_trust_policy::certificate_pin::CHANGED_MARKER) =>
+            {
+                return "certificate-changed";
+            }
+            rustls::Error::InvalidCertificate(rustls::CertificateError::Expired)
+            | rustls::Error::InvalidCertificate(rustls::CertificateError::NotValidYet) => {
+                return "certificate-expired";
+            }
+            rustls::Error::InvalidCertificate(rustls::CertificateError::NotValidForName)
+            | rustls::Error::InvalidCertificate(
+                rustls::CertificateError::NotValidForNameContext { .. },
+            ) => {
+                return "certificate-name-mismatch";
+            }
+            rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer) => {
+                return "certificate-untrusted";
+            }
+            rustls::Error::InvalidCertificate(rustls::CertificateError::Other(other))
+                if format!("{other:?}").contains("CaUsedAsEndEntity") =>
+            {
+                return "certificate-untrusted";
+            }
+            rustls::Error::InvalidCertificate(_) => {
+                return "certificate";
+            }
+            _ => {}
+        }
+    }
+    classify_tls_error(&error.to_string())
+}
+
+fn is_fatal_tls_decision_class(class: &str) -> bool {
+    matches!(
+        class,
+        "certificate-changed"
+            | "certificate-retry-leaf"
+            | "certificate-untrusted"
+            | "minimum-level"
+    )
 }
 
 fn is_minimum_level_handshake_error(error: &std::io::Error, minimum: Minimum) -> bool {
@@ -110,12 +199,15 @@ fn classify_tls_connection(
     connection: &rustls::ClientConnection,
     route: &'static str,
     tls_insecure: bool,
+    pinned: bool,
 ) -> (tls_trust_policy::Classification, ConnectionSecurityReport) {
     let version = connection.protocol_version();
     let group = connection.negotiated_key_exchange_group().map(|g| g.name());
     let suite = connection.negotiated_cipher_suite().map(|s| s.suite());
     let identity = if tls_insecure {
         Identity::Bypassed
+    } else if pinned {
+        Identity::Pinned
     } else {
         Identity::Verified
     };
@@ -139,10 +231,11 @@ fn classify_tls_connection(
     let report = ConnectionSecurityReport {
         status: status.to_owned(),
         route: Some(route.to_owned()),
-        identity: Some(if identity == Identity::Verified {
-            "verified".to_owned()
-        } else {
-            "bypassed".to_owned()
+        identity: Some(match identity {
+            Identity::Verified => "verified".to_owned(),
+            Identity::Pinned => "pinned".to_owned(),
+            Identity::Bypassed => "bypassed".to_owned(),
+            Identity::Unknown => "unknown".to_owned(),
         }),
         version: version.map(|v| TlsAlgorithmInfo {
             id: v.into(),
@@ -520,6 +613,15 @@ pub fn build_tls_config_with_policy(
     tls_insecure: bool,
     min_security_level: u8,
 ) -> Result<Arc<rustls::ClientConfig>> {
+    build_tls_config_for_plan(extra_root_certs_der, tls_insecure, min_security_level, None)
+}
+
+fn build_tls_config_for_plan(
+    extra_root_certs_der: &[Vec<u8>],
+    tls_insecure: bool,
+    min_security_level: u8,
+    plan: Option<&TrustPlan>,
+) -> Result<Arc<rustls::ClientConfig>> {
     let minimum = parse_min_security_level(min_security_level)?;
     if minimum != Minimum::None && tls_insecure {
         return Err(XmppError::ConnectionPolicy(
@@ -596,6 +698,14 @@ pub fn build_tls_config_with_policy(
         return Ok(Arc::new(config));
     }
 
+    if let Some(verifier) = plan.and_then(|p| p.pinned_verifier(provider.clone())) {
+        let config = builder
+            .dangerous()
+            .with_custom_certificate_verifier(verifier)
+            .with_no_client_auth();
+        return Ok(Arc::new(config));
+    }
+
     let roots: Arc<rustls::RootCertStore> = if extra_root_certs_der.is_empty() {
         Arc::clone(default_root_certs())
     } else {
@@ -607,6 +717,24 @@ pub fn build_tls_config_with_policy(
         }
         Arc::new(custom)
     };
+
+    if let Some(plan) = plan {
+        if plan.is_active() {
+            let inner =
+                rustls::client::WebPkiServerVerifier::builder_with_provider(roots, provider)
+                    .build()
+                    .map_err(|e| {
+                        XmppError::Tls(format!("TLS WebPKI verifier configuration failed: {e}"))
+                    })?;
+            let verifier: Arc<dyn ServerCertVerifier> =
+                plan.capturing(inner.clone()).unwrap_or(inner);
+            let config = builder
+                .dangerous()
+                .with_custom_certificate_verifier(verifier)
+                .with_no_client_auth();
+            return Ok(Arc::new(config));
+        }
+    }
 
     let config = builder.with_root_certificates(roots).with_no_client_auth();
     Ok(Arc::new(config))
@@ -623,6 +751,7 @@ pub struct NativeTcpTransport {
     stream: NativeStream,
     framer: XmlStreamFramer,
     tls_config: Arc<rustls::ClientConfig>,
+    trust_plan: TrustPlan,
     connect_timeout: Duration,
     tls_insecure: bool,
     min_security_level: u8,
@@ -634,13 +763,27 @@ impl NativeTcpTransport {
     /// Connect using DNS SRV discovery (or explicit host/port overrides in `config`).
     pub async fn connect(config: &NativeTransportConfig) -> Result<Self> {
         let minimum = parse_min_security_level(config.min_security_level)?;
-        let tls_config = build_tls_config_with_policy(
-            &config.extra_root_certs_der,
-            config.tls_insecure,
-            config.min_security_level,
-        )?;
+        if minimum != Minimum::None && config.tls_insecure {
+            return Err(XmppError::ConnectionPolicy(
+                "Minimum connection level requires server identity verification".into(),
+            ));
+        }
 
-        let endpoints = if let Some(host) = &config.host_override {
+        // Claim any explicit single-use certificate approval ONCE per connect attempt before
+        // dialing so expired, invalid, or wrong-window challenges fail closed immediately.
+        let claimed_approval = match (&config.trust_context, config.tls_insecure) {
+            (Some(ctx), false) => match ctx.approval_challenge.as_deref() {
+                Some(challenge) => Some(
+                    ctx.reviews
+                        .claim_approval(&ctx.account_jid, &ctx.window_label, challenge)
+                        .map_err(XmppError::ConnectionPolicy)?,
+                ),
+                None => None,
+            },
+            _ => None,
+        };
+
+        let mut endpoints = if let Some(host) = &config.host_override {
             let direct_tls = config.direct_tls.unwrap_or(false);
             let port = config
                 .port_override
@@ -677,10 +820,57 @@ impl NativeTcpTransport {
             eps
         };
 
-        let mut policy_err: Option<XmppError> = None;
+        // When retrying with an explicit endpoint-bound approval over auto-discovered SRV records,
+        // narrow candidates to the exact approved endpoint if present so another SRV target is not
+        // dialed first and rejected before reaching the reviewed endpoint.
+        if let Some(ref approval) = claimed_approval {
+            if config.host_override.is_none() {
+                let matching: Vec<SrvEndpoint> = endpoints
+                    .iter()
+                    .filter(|ep| {
+                        let route = if ep.direct_tls {
+                            Route::DirectTls
+                        } else {
+                            Route::Starttls
+                        };
+                        approval.names_endpoint(&config.domain, &ep.host, ep.port, route)
+                    })
+                    .cloned()
+                    .collect();
+                if !matching.is_empty() {
+                    endpoints = matching;
+                }
+            }
+        }
+
         let mut last_err: Option<XmppError> = None;
         for ep in endpoints {
             let addr_display = format!("{}:{}", ep.host, ep.port);
+            let route = if ep.direct_tls {
+                Route::DirectTls
+            } else {
+                Route::Starttls
+            };
+            let plan = match &config.trust_context {
+                Some(ctx) => TrustPlan::for_endpoint(
+                    ctx,
+                    claimed_approval.as_ref(),
+                    &config.domain,
+                    &ep.host,
+                    ep.port,
+                    route,
+                    config.tls_insecure,
+                )
+                .map_err(XmppError::ConnectionPolicy)?,
+                None => TrustPlan::disabled(),
+            };
+            let ep_tls_config = build_tls_config_for_plan(
+                &config.extra_root_certs_der,
+                config.tls_insecure,
+                config.min_security_level,
+                Some(&plan),
+            )?;
+
             let tcp = match tokio::time::timeout(
                 config.connect_timeout,
                 connect_tcp_happy_eyeballs(ep.host.as_str(), ep.port, config.connect_timeout),
@@ -702,11 +892,14 @@ impl NativeTcpTransport {
             let _ = tcp.set_nodelay(true);
 
             if ep.direct_tls {
-                let server_name = ServerName::try_from(config.domain.clone()).map_err(|e| {
+                let ascii_domain = to_ascii_host(&config.domain).map_err(|e| {
+                    XmppError::Tls(format!("invalid SNI domain '{}': {e}", config.domain))
+                })?;
+                let server_name = ServerName::try_from(ascii_domain).map_err(|e| {
                     XmppError::Tls(format!("invalid SNI domain '{}': {e}", config.domain))
                 })?;
                 // XEP-0368 §3: advertise ALPN `xmpp-client` on Direct TLS connections.
-                let mut direct_cfg = (*tls_config).clone();
+                let mut direct_cfg = (*ep_tls_config).clone();
                 direct_cfg.alpn_protocols = vec![b"xmpp-client".to_vec()];
                 let connector = TlsConnector::from(Arc::new(direct_cfg));
                 match tokio::time::timeout(
@@ -720,18 +913,24 @@ impl NativeTcpTransport {
                             tls_stream.get_ref().1,
                             "direct-tls",
                             config.tls_insecure,
+                            plan.pinned(),
                         );
                         if minimum != Minimum::None && !minimum.accepts(classification.status) {
-                            let err = XmppError::ConnectionPolicy(
+                            return Err(XmppError::ConnectionPolicy(
                                 "Connection refused before sign-in: minimum connection level was not met (tls-error: minimum-level)".into(),
-                            );
-                            policy_err = Some(err);
-                            continue;
+                            ));
                         }
+                        let leaf = tls_stream
+                            .get_ref()
+                            .1
+                            .peer_certificates()
+                            .and_then(|certs| certs.first());
+                        plan.succeeded(leaf).map_err(XmppError::ConnectionPolicy)?;
                         return Ok(Self {
                             stream: NativeStream::Tls(Box::new(tls_stream)),
                             framer: XmlStreamFramer::new(),
-                            tls_config,
+                            tls_config: ep_tls_config,
+                            trust_plan: plan,
                             connect_timeout: config.connect_timeout,
                             tls_insecure: config.tls_insecure,
                             min_security_level: config.min_security_level,
@@ -740,15 +939,21 @@ impl NativeTcpTransport {
                         });
                     }
                     Ok(Err(e)) => {
-                        if is_minimum_level_handshake_error(&e, minimum) {
-                            policy_err = Some(XmppError::ConnectionPolicy(format!(
+                        let override_class = plan.refused();
+                        let class = override_class
+                            .unwrap_or_else(|| classify_tls_io_error(&e, minimum));
+                        if class == "minimum-level" {
+                            return Err(XmppError::ConnectionPolicy(format!(
                                 "Direct TLS handshake {addr_display} failed minimum connection level (tls-error: minimum-level): {e}"
                             )));
-                        } else {
-                            last_err = Some(XmppError::Tls(format!(
-                                "Direct TLS handshake {addr_display}: {e}"
-                            )));
                         }
+                        let err = XmppError::Tls(format!(
+                            "Direct TLS handshake {addr_display} (tls-error: {class}): {e}"
+                        ));
+                        if is_fatal_tls_decision_class(class) {
+                            return Err(err);
+                        }
+                        last_err = Some(err);
                         continue;
                     }
                     Err(_) => {
@@ -762,7 +967,8 @@ impl NativeTcpTransport {
                 return Ok(Self {
                     stream: NativeStream::Plain(tcp),
                     framer: XmlStreamFramer::new(),
-                    tls_config,
+                    tls_config: ep_tls_config,
+                    trust_plan: plan,
                     connect_timeout: config.connect_timeout,
                     tls_insecure: config.tls_insecure,
                     min_security_level: config.min_security_level,
@@ -772,8 +978,7 @@ impl NativeTcpTransport {
             }
         }
 
-        Err(policy_err
-            .or(last_err)
+        Err(last_err
             .unwrap_or_else(|| XmppError::Transport("no XMPP endpoints reachable".into())))
     }
 
@@ -783,6 +988,7 @@ impl NativeTcpTransport {
             stream: NativeStream::Plain(stream),
             framer: XmlStreamFramer::new(),
             tls_config,
+            trust_plan: TrustPlan::disabled(),
             connect_timeout: Duration::from_secs(15),
             tls_insecure: false,
             min_security_level: 0,
@@ -885,7 +1091,16 @@ impl XmppTransport for NativeTcpTransport {
             }
         };
         let minimum = parse_min_security_level(self.min_security_level)?;
-        let server_name = ServerName::try_from(domain.to_owned())
+        if self.trust_plan.is_active()
+            && !crate::trust::same_domain(self.trust_plan.domain(), domain)
+        {
+            return Err(XmppError::ConnectionPolicy(
+                "STARTTLS domain does not match the planned XMPP trust domain".into(),
+            ));
+        }
+        let ascii_domain = to_ascii_host(domain)
+            .map_err(|e| XmppError::Tls(format!("invalid TLS domain '{domain}': {e}")))?;
+        let server_name = ServerName::try_from(ascii_domain)
             .map_err(|e| XmppError::Tls(format!("invalid TLS domain '{domain}': {e}")))?;
         let connector = TlsConnector::from(self.tls_config.clone());
         let tls_stream = tokio::time::timeout(
@@ -895,22 +1110,38 @@ impl XmppTransport for NativeTcpTransport {
         .await
         .map_err(|_| XmppError::Timeout(format!("STARTTLS handshake to '{domain}' timed out")))?
         .map_err(|e| {
-            if is_minimum_level_handshake_error(&e, minimum) {
+            let override_class = self.trust_plan.refused();
+            let class = override_class.unwrap_or_else(|| classify_tls_io_error(&e, minimum));
+            if class == "minimum-level" {
                 XmppError::ConnectionPolicy(format!(
                     "STARTTLS handshake failed minimum connection level (tls-error: minimum-level): {e}"
                 ))
             } else {
-                XmppError::Tls(format!("STARTTLS handshake failed: {e}"))
+                XmppError::Tls(format!(
+                    "STARTTLS handshake failed (tls-error: {class}): {e}"
+                ))
             }
         })?;
-        let (classification, report) =
-            classify_tls_connection(tls_stream.get_ref().1, "starttls", self.tls_insecure);
+        let (classification, report) = classify_tls_connection(
+            tls_stream.get_ref().1,
+            "starttls",
+            self.tls_insecure,
+            self.trust_plan.pinned(),
+        );
         if minimum != Minimum::None && !minimum.accepts(classification.status) {
             self.security_report = None;
             return Err(XmppError::ConnectionPolicy(
                 "Connection refused before sign-in: minimum connection level was not met (tls-error: minimum-level)".into(),
             ));
         }
+        let leaf = tls_stream
+            .get_ref()
+            .1
+            .peer_certificates()
+            .and_then(|certs| certs.first());
+        self.trust_plan
+            .succeeded(leaf)
+            .map_err(XmppError::ConnectionPolicy)?;
         self.framer.reset();
         self.security_report = Some(report);
         self.stream = NativeStream::Tls(Box::new(tls_stream));

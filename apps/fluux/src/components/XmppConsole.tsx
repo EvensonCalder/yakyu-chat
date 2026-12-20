@@ -1,13 +1,13 @@
 // @scope.file app.components.xmpp_console
-// @hash sha256:6d7f826c5859efae
+// @hash sha256:0ed8b8681f5e8e56
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
 // @ref default app.utils.stanza_preview_formatter sha256:c7bc7e7d8d8d3d35
-// @ref default app.utils.xmpp_console_export sha256:d8d286247e444b7c
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default app.utils.xmpp_console_export sha256:b652a721b2ae410e
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.hooks.use_console sha256:7b590d3aba697b0c
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Resizable virtualized developer XMPP XML stanza and lifecycle-event console with direction, stanza-type, and text filters, raw stanza injection, keyboard navigation, and diagnostic export including recount deferral telemetry. Uses focused connection selectors and memoized ConsoleEntry rows to keep high-volume stanza streams responsive.
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -270,7 +270,7 @@ export function XmppConsole() {
 
   // Keyboard navigation for log entries
   const handleLogKeyDown = (e: React.KeyboardEvent) => {
-    if (filteredEntries.length === 0) return
+    if (e.defaultPrevented || filteredEntries.length === 0) return
 
     const currentIndex = selectedEntryId
       ? filteredEntries.findIndex((entry) => entry.id === selectedEntryId)
@@ -503,8 +503,9 @@ export function XmppConsole() {
 
   return (
     <div
-      className="bg-fluux-sidebar border-t border-fluux-bg flex flex-col flex-shrink-0"
-      style={{ height }}
+      data-xmpp-console
+      className="relative z-20 bg-fluux-sidebar border-t border-fluux-bg flex flex-col flex-shrink-0 overflow-hidden"
+      style={{ height, maxHeight: 'calc(100% - 140px)' }}
     >
       {/* Resize handle */}
       <div

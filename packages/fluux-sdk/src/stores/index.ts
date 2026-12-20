@@ -78,6 +78,9 @@ export type { IgnoreState, IgnoredUser } from './ignoreStore'
 export { savedStore, findSavedEntry, selectSavedInConversation, clearSavedLocalData } from './savedStore'
 export type { SavedState } from './savedStore'
 
+export { pinnedStore, createPinnedStore, clearPinnedLocalData, mergePins, samePins } from './pinnedStore'
+export type { PinnedState } from './pinnedStore'
+
 export { searchStore, setSearchClient, getSearchClient, setSearchLocale } from './searchStore'
 export type { SearchState, SearchResult, ContextMessage, SearchResultContext, SearchFilterType, InPrefixSuggestion } from './searchStore'
 

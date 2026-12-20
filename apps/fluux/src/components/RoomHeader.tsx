@@ -1,8 +1,9 @@
 // @scope.file app.components.room_header
-// @hash sha256:348f70cdd5bd933b
+// @hash sha256:543eace6cfd7dee2
 // @ref default app.components.header.encryption_shield sha256:dffc44f678724575
 // @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
 // @ref default app.components.header.room_header_actions sha256:eb24797d62ec5e25
+// @ref default app.hooks.use_pinned_conversations sha256:ee5bfd29851a5d14
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.room_counts sha256:54edbe678ea12bda
 // @ref default sdk.hooks.use_saved_messages sha256:100a1ef0f32dd5f3
@@ -25,6 +26,7 @@ import { Tooltip } from './Tooltip'
 import { ConnectionStepSlot } from './ConnectionStep'
 import { UpdateStatus } from './UpdateStatus'
 import { useWindowDrag } from '@/hooks'
+import { usePinAction } from '@/hooks/usePinnedConversations'
 import { renderTextWithLinks } from '@/utils/messageStyles'
 import { AvatarCropModal } from './AvatarCropModal'
 import { InviteToRoomModal } from './InviteToRoomModal'
@@ -53,6 +55,8 @@ import {
   CalendarDays,
   Info,
   CheckCheck,
+  Pin,
+  PinOff,
 } from 'lucide-react'
 
 export interface RoomHeaderProps {
@@ -119,6 +123,7 @@ export function RoomHeader({
   const [avatarError, setAvatarError] = useState<string | null>(null)
   const { dragRegionProps } = useWindowDrag()
   const savedCount = useSavedCountInConversation(room.jid)
+  const pin = usePinAction(room.jid, 'room')
   const showSaved = !!onShowSavedInConversation && savedCount > 0
   const configModalOpen = useRoomUiStore((s) => s.configModalOpen)
   const inviteModalOpen = useRoomUiStore((s) => s.inviteModalOpen)
@@ -264,6 +269,9 @@ export function RoomHeader({
                 : []),
               ...(onJumpToDate
                 ? [{ kind: 'action', key: 'jumpToDate', label: t('chat.jumpToDate.title'), icon: CalendarDays, onSelect: onJumpToDate } as OverflowEntry]
+                : []),
+              ...(pin
+                ? [{ kind: 'action', key: 'pin', label: pin.label, icon: pin.pinned ? PinOff : Pin, onSelect: pin.toggle } as OverflowEntry]
                 : []),
               { kind: 'action', key: 'invite', label: t('rooms.inviteMember'), icon: UserPlus, onSelect: openInvite },
               ...(peerReadMarkers

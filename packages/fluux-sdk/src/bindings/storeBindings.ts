@@ -3,9 +3,9 @@
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref.ignore sdk.core.modules.roster : rosterStore.removeContact store action, not Roster XMPP module
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:b669e8816a5b102c
+// @ref default sdk.stores.room_store sha256:441e3f8e99a9330a
 // @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
 // @ref default sdk.utils.marker_debug sha256:47527430ada39271
 // Translate typed SDK protocol events into Zustand store mutations so core protocol modules stay decoupled from React and state stores. Batches non-self room occupant upserts and contact presence publications over 16 ms windows while enforcing synchronous ordering barriers on lifecycle, identity, and membership transitions.

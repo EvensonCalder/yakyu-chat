@@ -6,9 +6,9 @@
 // @ref default yakyu_cli.media sha256:94b1fec2e15e3eb9
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
 // @ref default yakyu_cli.tui_actor sha256:8533dbd2a9298d7a
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default yakyu_core.export sha256:9c9643b8acbe27c0
-// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_core.lib sha256:e8dcb231749dfbdb
 // @ref default yakyu_openpgp.trust sha256:1393532151b88382
 // @ref default yakyu_openpgp.signcrypt sha256:22afc51d402008d0
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc

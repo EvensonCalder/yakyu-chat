@@ -1,15 +1,17 @@
 // @scope.file app.components.changelog_modal
-// @hash sha256:e5400aea42dc4234
-// Render the read-only release notes modal displaying the most recent changelog entries with initial panel focus and an external link to the full changelog.
+// @hash sha256:098e6288bd06a32d
+// @ref default app.components.changelog_content sha256:2034b7ced47fe78e
+// @ref default app.components.modal_shell sha256:9d981297cc74d054
+// @ref default app.components.region_error_boundary sha256:a783068465ae5cc2
+// Render the read-only release notes modal hosting the lazy-loaded ChangelogContent inside ModalShell and RegionErrorBoundary so focus stays trapped while the chunk loads.
 
+import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ExternalLink, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 import { ModalShell } from './ModalShell'
-import { changelog } from '@/data/changelog'
+import { RegionErrorBoundary } from './RegionErrorBoundary'
 
-/** Older releases stay available through the full changelog link. */
-const RECENT_RELEASE_COUNT = 3
-const FULL_CHANGELOG_URL = 'https://github.com/EvensonCalder/yakyu-chat/blob/yakyu/CHANGELOG.md'
+const ChangelogContent = lazy(() => import('./ChangelogContent').then(m => ({ default: m.ChangelogContent })))
 
 interface ChangelogModalProps {
   onClose: () => void
@@ -17,73 +19,29 @@ interface ChangelogModalProps {
 
 export function ChangelogModal({ onClose }: ChangelogModalProps) {
   const { t } = useTranslation()
-
-  const getSectionTitle = (type: 'added' | 'changed' | 'fixed' | 'removed') => {
-    switch (type) {
-      case 'added': return t('changelog.added')
-      case 'changed': return t('changelog.changed')
-      case 'fixed': return t('changelog.fixed')
-      case 'removed': return t('changelog.removed')
-    }
-  }
-
-  const getSectionColor = (type: 'added' | 'changed' | 'fixed' | 'removed') => {
-    switch (type) {
-      case 'added': return 'text-green-500'
-      case 'changed': return 'text-blue-500'
-      case 'fixed': return 'text-amber-500'
-      case 'removed': return 'text-red-500'
-    }
-  }
-
+  const label = t('changelog.title')
   const title = (
     <span className="flex items-center gap-2">
       <Sparkles className="size-5 text-fluux-brand" />
-      {t('changelog.title')}
+      {label}
     </span>
   )
 
+  // Keep the focus trap mounted while the chunk settles behind another dialog.
   return (
-    <ModalShell title={title} onClose={onClose} width="max-w-lg" panelClassName="max-h-[80vh] flex flex-col" initialFocus="panel">
-      <div className="flex-1 overflow-y-auto p-4 space-y-6 select-text">
-        {changelog.slice(0, RECENT_RELEASE_COUNT).map((entry) => (
-          <div key={entry.version} className="space-y-3">
-            {/* Version header */}
-            <div className="flex items-baseline gap-3">
-              <h3 className="text-lg font-bold text-fluux-text">v{entry.version}</h3>
-              <span className="text-sm text-fluux-muted">{entry.date}</span>
-            </div>
-
-            {/* Sections */}
-            {entry.sections.map((section) => (
-              <div key={section.type} className="space-y-1">
-                <h4 className={`text-sm font-semibold uppercase ${getSectionColor(section.type)}`}>
-                  {getSectionTitle(section.type)}
-                </h4>
-                <ul className="space-y-1 text-sm text-fluux-text">
-                  {section.items.map((item, index) => (
-                    <li key={index} className="flex items-start gap-2">
-                      <span className="text-fluux-muted mt-1">&bull;</span>
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="flex-shrink-0 border-t border-fluux-hover px-4 py-3">
-        <a
-          href={FULL_CHANGELOG_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="focus-ring inline-flex items-center gap-1.5 rounded text-sm text-fluux-brand hover:underline"
-        >
-          <ExternalLink className="size-3.5" aria-hidden="true" />
-          {t('changelog.viewFull')}
-        </a>
-      </div>
+    <ModalShell
+      title={title}
+      dialogLabel={label}
+      onClose={onClose}
+      width="max-w-lg"
+      panelClassName="max-h-[80vh] flex flex-col"
+      initialFocus="panel"
+    >
+      <RegionErrorBoundary region="changelog">
+        <Suspense fallback={null}>
+          <ChangelogContent />
+        </Suspense>
+      </RegionErrorBoundary>
     </ModalShell>
   )
 }

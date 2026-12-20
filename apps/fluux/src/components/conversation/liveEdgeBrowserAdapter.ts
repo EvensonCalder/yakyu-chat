@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.live_edge_browser_adapter
 // @hash sha256:9e6d955b091ec754
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.pin_bottom_run sha256:3c3825b40f6fd117
 // @ref default app.components.conversation.pin_repaint_burst sha256:a1afde3445b2da26
 // @ref default app.components.conversation.scroll_animation_step sha256:44451a2edef5f936

@@ -13,7 +13,7 @@
 // @ref default sdk.hooks.use_search sha256:2a14219fcce9ed4a
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.stores.search_store sha256:60261ba2ee299414
 // @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
 // Own the sidebar message search experience including locale-aware operator autocomplete, filter chips, debounced local/archive search results, keyboard navigation, and memoized SearchResultItem rows with reactive avatar subscriptions and render-loop grace.

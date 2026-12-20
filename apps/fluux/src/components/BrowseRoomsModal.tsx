@@ -9,7 +9,7 @@
 // @ref default sdk.core.nick sha256:08637632fa60e1ac
 // @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // @ref default sdk.hooks.use_room sha256:942bbd0546274997
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Provide a paginated MUC room directory browser across discovered, well-known, and custom MUC services using RSM page-length boundary detection, keyboard list navigation, and join/password prompts.
 
 import { useState, useRef, useEffect, useCallback } from 'react'

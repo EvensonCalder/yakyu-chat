@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_focus_zones
-// @hash sha256:ed0c64ba67b7e80f
+// @hash sha256:21a7930ae5514bec
 // @ref default app.utils.ime sha256:f8b1486f2497ca11
 // Cycles keyboard focus across top-level layout zones (sidebar list, conversation actions/main content/visible date pills, composer, and account row) on Tab/Shift+Tab and directs stray ArrowUp/ArrowDown presses to the sidebar.
 // Yields to open modals, non-composer text inputs, IME composition, and the XMPP console log.
@@ -143,8 +143,18 @@ export function useFocusZones(refs: FocusZoneRefs, enabled: boolean = true) {
 
       if (currentZone !== 'composer' && (activeElement?.matches('input, textarea') || activeElement?.isContentEditable)) return
 
-      // Conversation actions and visible day pills belong to the message zone's
-      // Tab route; unrelated per-message controls still use the existing zone hop.
+      // Forward Tab from the read-list opener resumes composition. Visitors
+      // without voice still need the regular route when the composer cannot take focus.
+      if (!e.shiftKey && currentZone === 'mainContent' && activeElement?.hasAttribute('data-read-marker-opener')) {
+        const composer = refsRef.current.composer.current
+        composer?.focus({ preventScroll: true })
+        if (composer && document.activeElement === composer) {
+          e.preventDefault()
+          currentZoneRef.current = 'composer'
+          return
+        }
+      }
+
       const main = refsRef.current.mainContent.current
       const conversation = main?.closest('[data-conversation-thread]')
       const dateStops = conversation

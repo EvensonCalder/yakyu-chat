@@ -1,7 +1,7 @@
 // @scope.file yakyu_xmpp.client
-// @hash sha256:240fee25dec75923
+// @hash sha256:4a6f121e9f3b730b
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
+// @ref default yakyu_xmpp.ns sha256:4de8c8309a9419ae
 // @ref default yakyu_xmpp.sasl sha256:8ddf995c0e0688d5
 // @ref default yakyu_xmpp.sm sha256:3b10852f7f41893c
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
@@ -9,8 +9,9 @@
 // @ref default yakyu_xmpp.stanza.mam sha256:b710b2a06cfdcec6
 // @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
 // @ref default yakyu_xmpp.stanza.muc sha256:3e589319cf9021b9
-// @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
+// @ref default yakyu_xmpp.stanza.pep sha256:09facb4ad63a842f
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
+// @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)] FAST proof tests
 // Drive an asynchronous XMPP client session over any `XmppTransport`: stream negotiation, STARTTLS upgrade, SASL2/FAST and legacy SCRAM/PLAIN authentication, Resource Bind, XEP-0198 Stream Management enable/resume with unacked replay, correlated IQ round-trips, and automatic `<r/>` ack and XEP-0199 ping replies.
 // Buffers unrelated stanzas arriving during an IQ wait so no messages, MAM results, or PEP events are ever dropped, and stays fully compatible with both native Tokio and single-threaded WASM executors.
 
@@ -1021,7 +1022,10 @@ impl XmppClient {
             .read_required_element("SASL2 FAST invalidation reply")
             .await?;
         match parse_sasl2_reply(&reply_el)? {
-            Sasl2Reply::Success { .. } => {
+            Sasl2Reply::Success {
+                additional_data, ..
+            } => {
+                verify_fast_server_proof(&token.token, additional_data.as_deref())?;
                 self.fast_token = None;
                 Ok(())
             }
@@ -1916,4 +1920,106 @@ where
 {
     let deadline = WasmDeadline::new(timeout_ms);
     deadline.race(iq_id, fut).await
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod fast_invalidation_tests {
+    use super::*;
+    use crate::mock::MockXmppServer;
+    use crate::sasl::compute_fast_server_proof;
+
+    fn sasl2_fast_features() -> String {
+        format!(
+            "<stream:features xmlns:stream='http://etherx.jabber.org/streams'>\
+               <authentication xmlns='{}'>\
+                 <mechanism>SCRAM-SHA-256</mechanism>\
+                 <inline>\
+                   <fast xmlns='{}'><mechanism>{}</mechanism></fast>\
+                 </inline>\
+               </authentication>\
+             </stream:features>",
+            ns::SASL2,
+            ns::FAST,
+            FAST_MECHANISM_SHA256_NONE
+        )
+    }
+
+    async fn run_invalidation_case(additional_data_xml: Option<String>) -> Result<()> {
+        let (transport, mut server) = MockXmppServer::pair();
+        let token = "fast-invalidation-secret-484";
+        let srv = tokio::spawn(async move {
+            let _ = server.next_client_frame().await.unwrap();
+            server
+                .send_raw(
+                    "<?xml version='1.0'?><stream:stream from='example.com' id='inv-1' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>",
+                )
+                .unwrap();
+            server.send_raw(&sasl2_fast_features()).unwrap();
+            let auth = server.expect_client_element().await.unwrap();
+            assert!(auth.is("authenticate", ns::SASL2));
+            assert_eq!(
+                auth.get_child("fast", ns::FAST)
+                    .and_then(|el| el.attr("invalidate")),
+                Some("true")
+            );
+            let extra = additional_data_xml.unwrap_or_default();
+            server
+                .send_raw(&format!(
+                    "<success xmlns='{}'><authorization-identifier>alice@example.com</authorization-identifier>{extra}</success>",
+                    ns::SASL2
+                ))
+                .unwrap();
+        });
+
+        let mut cfg = XmppClientConfig::new("alice@example.com", String::new());
+        cfg.fast_token = Some(FastToken {
+            token: token.into(),
+            expiry: None,
+        });
+        cfg.user_agent_id = Some("ua-test-inval".into());
+        cfg.prefer_sasl2 = true;
+        let mut client = XmppClient::new(cfg, Box::new(transport));
+        let res = client.invalidate_fast_token(5_000).await;
+        srv.await.unwrap();
+        if res.is_ok() {
+            assert!(client.fast_token().is_none());
+        } else {
+            assert!(client.fast_token().is_some());
+        }
+        res
+    }
+
+    #[tokio::test]
+    async fn invalidate_fast_token_accepts_valid_responder_proof() {
+        let proof = compute_fast_server_proof("fast-invalidation-secret-484");
+        let xml = format!("<additional-data>{}</additional-data>", B64.encode(proof));
+        run_invalidation_case(Some(xml))
+            .await
+            .expect("valid FAST responder proof must succeed");
+    }
+
+    #[tokio::test]
+    async fn invalidate_fast_token_rejects_missing_responder_proof() {
+        let err = run_invalidation_case(None)
+            .await
+            .expect_err("missing <additional-data> must be rejected");
+        assert!(
+            matches!(err, XmppError::FastServerProofFailed(_)),
+            "expected FastServerProofFailed, got {err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn invalidate_fast_token_rejects_tampered_responder_proof() {
+        let mut proof = compute_fast_server_proof("fast-invalidation-secret-484");
+        proof[0] ^= 0xff;
+        let xml = format!("<additional-data>{}</additional-data>", B64.encode(proof));
+        let err = run_invalidation_case(Some(xml))
+            .await
+            .expect_err("tampered <additional-data> must be rejected");
+        assert!(
+            matches!(err, XmppError::FastServerProofFailed(_)),
+            "expected FastServerProofFailed, got {err:?}"
+        );
+    }
 }

@@ -6,7 +6,7 @@
 // @ref default sdk.core.modules.correction_receipts sha256:d2ed1c0d2e26c2cd
 // @ref default sdk.core.modules.mam_preferences sha256:8d61865d28a14b01
 // @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33

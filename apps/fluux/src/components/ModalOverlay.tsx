@@ -1,6 +1,6 @@
 // @scope.file app.components.modal_overlay
 // @hash sha256:2231c4bdddbe4701
-// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
+// @ref default app.hooks.use_close_on_escape sha256:dfdae32e2a1c1ef1
 // @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.hooks.use_modal_transition sha256:8fa5f234b666d549
 // @ref default app.hooks.use_modal_viewport sha256:23164dd8065038ee

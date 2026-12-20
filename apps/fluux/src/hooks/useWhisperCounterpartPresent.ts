@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_whisper_counterpart_present
 // @hash sha256:14b60ae9cc70a672
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Narrow Zustand boolean selector reporting whether a MUC whisper target is still present in the room (occupant-id aware with nick fallback), avoiding re-renders on unrelated occupant, message, or typing updates.
 
 import { useRoomStore } from '@fluux/sdk/react'

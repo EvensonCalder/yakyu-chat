@@ -335,6 +335,7 @@ vi.mock('@fluux/sdk/react', async () => {
     useMockStoreSubscription()
     return getMockState().cacheMigrationProgress
   },
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useChatStore: Object.assign(
     (selector: (state: {
       activeConversationId: string | null;

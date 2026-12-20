@@ -39,6 +39,7 @@ vi.mock('@/stores/settingsStore', () => ({
 }))
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useConnectionStore: (selector: (s: { status: string }) => unknown) => selector({ status: 'online' }),
   useChatStore: (selector: (state: ReturnType<typeof chatStore.getState>) => unknown) => useStore(chatStore, selector),
   useRosterStore: (selector: (s: { contacts: Map<string, unknown> }) => unknown) =>

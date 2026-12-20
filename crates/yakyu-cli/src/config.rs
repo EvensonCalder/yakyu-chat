@@ -1,10 +1,10 @@
 // @scope.file yakyu_cli.config
 // @hash sha256:afb86021d15dd616
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
-// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_core.lib sha256:e8dcb231749dfbdb
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
 // CLI data directory resolution, 0o600 account registry persistence (`cli-accounts.json`), per-account password file storage (`secrets/<sanitized_jid>.pass`), zero-echo interactive credential fallback, and runtime `AccountConfig` construction with CLI flag overrides.
 

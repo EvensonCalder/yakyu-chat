@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_message_range_selection
-// @hash sha256:cb95be028c3faa44
-// @ref default app.utils.build_copy_text sha256:9ae5bd9b0acf2fe4
+// @hash sha256:e1a56ed0148604af
+// @ref default app.utils.build_copy_text sha256:9ca688d5fecd6b90
 // @ref default app.utils.message_range_selection sha256:b237c9a07b08482e
 // Manages a virtualization-safe contiguous message copy range over the in-memory message array via Cmd/Ctrl+A, Shift+Click, Escape, and Cmd/Ctrl+C, reconstructing clipboard text from the array rather than mounted DOM nodes.
 // Prunes retracted endpoints without redundant state updates and clears on plain clicks or conversation switches.
@@ -36,6 +36,7 @@ interface Options<T extends { id: string }> {
   formatForCopy?: (m: T) => CopyMessageMeta
   getMessageId?: (m: T) => string
   conversationId: string
+  locale?: string
   enabled?: boolean
 }
 
@@ -47,6 +48,7 @@ export function useMessageRangeSelection<T extends { id: string }>({
   formatForCopy,
   getMessageId = clientMessageId,
   conversationId,
+  locale,
   enabled = true,
 }: Options<T>) {
   const { t, i18n } = useTranslation()
@@ -68,6 +70,8 @@ export function useMessageRangeSelection<T extends { id: string }>({
   getMessageIdRef.current = getMessageId
   const tRef = useRef(t)
   tRef.current = t
+  const localeRef = useRef(locale ?? i18n?.resolvedLanguage ?? i18n?.language)
+  localeRef.current = locale ?? i18n?.resolvedLanguage ?? i18n?.language
 
   const copySelectedIds = useMemo(
     () => new Set(range ? rangeIds(orderedIds, range) : []),
@@ -110,7 +114,7 @@ export function useMessageRangeSelection<T extends { id: string }>({
       const only = msgs.find((message) => identify(message) === ids[0])
       text = only ? format(only).body || null : null
     } else {
-      text = buildCopyText(collectRangeMeta(msgs, r, format, identify), { locale: i18n?.language })
+      text = buildCopyText(collectRangeMeta(msgs, r, format, identify), { locale: localeRef.current })
     }
     if (!text) return
     void navigator.clipboard

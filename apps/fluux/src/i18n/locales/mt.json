@@ -64,10 +64,38 @@
         "expired": "Iċ-ċertifikat tal-server skada. Ikkuntattja l-amministratur tal-server. Jekk l-indirizz huwa żbaljat, editja l-qasam tal-server hawn taħt.",
         "nameMismatch": "Iċ-ċertifikat tal-server inħareġ għal isem host differenti. Iċċekkja l-indirizz tal-server hawn taħt jew ikkuntattja l-amministratur tal-server.",
         "untrusted": "Iċ-ċertifikat tal-server huwa ffirmat waħdu jew maħruġ minn awtorità mhux magħrufa, għalhekk ma jistax jiġi fdat. Iċċekkja l-indirizz tal-server jew ikkuntattja l-amministratur tal-server.",
-        "generic": "Ma setax jiġi vverifikat iċ-ċertifikat tas-sigurtà tal-server. Iċċekkja l-indirizz tal-server hawn taħt jew ikkuntattja l-amministratur tal-server."
+        "generic": "Ma setax jiġi vverifikat iċ-ċertifikat tas-sigurtà tal-server. Iċċekkja l-indirizz tal-server hawn taħt jew ikkuntattja l-amministratur tal-server.",
+        "retryLeaf": "Is-server ma ppreżentax iċ-ċertifikat li għadek kif ivverifikajt. Erġa’ qabbad biex tivverifika ċ-ċertifikat attwali.",
+        "changed": "Ma setax jiġi vverifikat iċ-ċertifikat tas-sigurtà tal-server. Iċċekkja l-indirizz tal-server hawn taħt jew ikkuntattja l-amministratur tal-server."
       }
     },
-    "advancedMode": "Modalità avvanzata"
+    "advancedMode": "Modalità avvanzata",
+    "certificate": {
+      "keyChangedTitle": "Iċ-ċavetta tas-server inbidlet",
+      "trustedKey": "Ċavetta fdata tas-server",
+      "forgetKey": "Insa ċ-ċavetta tas-server",
+      "mobileIntro": "Qabbel il-marka tas-swaba’ SHA-256 ma’ dik li tirċievi mingħand l-amministratur tas-server permezz ta’ kanal fdat. Tikkopjax il-marka li tidher hawn.",
+      "review": "Irrevedi ċ-ċertifikat",
+      "intro": "Qabbel il-marka tas-swaba’ taċ-ċavetta ma’ dik li tak l-amministratur tas-server.",
+      "account": "Kont",
+      "domain": "Server",
+      "address": "Indirizz",
+      "validity": "Validu minn {{from}} sa {{to}}",
+      "fingerprint": "Marka tas-swaba’ taċ-ċavetta tas-server (SHA-256)",
+      "paste": "Marka tas-swaba' mingħand l-amministratur tas-server (mhux obbligatorju)",
+      "risk": "Mingħajr tqabbil, min jinterċetta l-konnessjoni jista’ jippreżenta ċavetta oħra.",
+      "mismatch": "Il-marka tas-swaba' ma taqbilx.",
+      "trust": "Afda u erġa' pprova",
+      "cancel": "Ikkanċella",
+      "changedTitle": "Iċ-ċertifikat inbidel",
+      "trusted": "Ċertifikat li fdajt",
+      "sent": "Ċertifikat li bagħat is-server",
+      "forget": "Insa ċ-ċertifikat",
+      "forgotten": "L-aċċess li jmiss se juża l-kontrolli tas-soltu taċ-ċertifikati.",
+      "notReviewable": "Dan iċ-ċertifikat skada jew inħareġ għal isem ieħor, għalhekk ma jistax jiġi fdat.",
+      "failed": "Ma kienx possibbli titlesta din il-pass: {{error}}"
+    },
+    "browserTlsHint": "Il-brawżer tiegħek jikkontrolla t-TLS għall-konnessjonijiet WebSocket siguri (wss://). Yakyu Chat ma jistax jistabbilixxi minimu hawnhekk."
   },
   "sidebar": {
     "updateAvailable": "Aġġornament disponibbli",
@@ -973,7 +1001,9 @@
       "deleteConfirmTitle": "Tħassar {{count}} messaġġi?",
       "deleteConfirmBody": "Dan se jirtira l-messaġġi magħżula għal kulħadd fil-konversazzjoni.",
       "deletePartialFailed": "Ma setgħux jitħassru {{count}} messaġġi"
-    }
+    },
+    "originalMessageNotFound": "Il-messaġġ oriġinali ma nstabx",
+    "fileTypeText": "Fajl tat-test"
   },
   "dates": {
     "today": "Illum",
@@ -1026,7 +1056,8 @@
       "storage": "Midja maħżuna fil-cache ta' dan l-apparat u l-ispazju li tuża.",
       "updates": "Żomm lil Yakyu Chat aġġornat.",
       "mcp": "Settings għall-pont lokali ta' Claude.",
-      "advanced": "Għodod għall-iżviluppaturi u dijanjostika."
+      "advanced": "Għodod għall-iżviluppaturi u dijanjostika.",
+      "about": "Verżjoni, informazzjoni dwar il-build u links għall-għajnuna."
     },
     "groups": {
       "general": "Ġenerali",
@@ -1592,7 +1623,9 @@
       "enable": "Attiva l-modalità avvanzata",
       "enableDescription": "Uri l-għodod tal-konnessjoni u d-dijanjostika.",
       "disableDescription": "Itfi l-modalità avvanzata biex taħbi din it-taqsima.",
-      "disable": "Itfi l-modalità avvanzata"
+      "disable": "Itfi l-modalità avvanzata",
+      "consoleSettingsLocation": "Attiva l-modalità avvanzata u agħżel li turi l-console hawn, jew uża l-paletta tal-kmandi.",
+      "minimumLocation": "Il-livell minimu tal-konnessjoni jidher fuq l-iskrin tad-dħul u, wara d-dħul, taħt Konnessjoni f’Profil › Kont."
     },
     "systemTray": {
       "title": "Trej tas-sistema",
@@ -1705,7 +1738,7 @@
       "version": "Verżjoni TLS",
       "suite": "Sett ta’ ċifri",
       "group": "Grupp ta’ skambju taċ-ċwievet",
-      "identity": "Verifika tal-identità tas-server",
+      "identity": "Identità tas-server",
       "identity_verified": "Ivverifikata",
       "identity_bypassed": "Inqabżet",
       "identity_unknown": "Mhux disponibbli",
@@ -1713,7 +1746,8 @@
       "retired-draft": "Abbozz ta’ skambju taċ-ċwievet irtirat; mhux bilfors miksur",
       "prohibited-rc4": "Sett RC4 ipprojbit minn RFC 7465",
       "hybridNote": "Livell 3 ikopri l-iskambju taċ-ċwievet, mhux l-awtentikazzjoni postkwantistika tas-server.",
-      "reportingOnly": "Il-livell tal-konnessjoni attiva huwa separat mill-minimu magħżul."
+      "reportingOnly": "Il-livell tal-konnessjoni attiva huwa separat mill-minimu magħżul.",
+      "identity_pinned": "Ċavetta fdata tas-server"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1727,7 +1761,10 @@
     "company": "Kumpanija",
     "email": "Email",
     "country": "Pajjiż",
-    "saveFieldError": "Ma rnexxiex issejvja l-qasam tal-profil"
+    "saveFieldError": "Ma rnexxiex issejvja l-qasam tal-profil",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Ċertifikat fdat",
+    "trustedCertificateDescription": "Fdajt dan iċ-ċertifikat tas-server għal {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "Console XMPP",
@@ -1838,7 +1875,9 @@
     "createQuickChat": "Oħloq chat malajr",
     "goTo": "Mur għal...",
     "closeModalPanelBlur": "Agħlaq tieqa/pannell/neħħi l-fokus",
-    "quitApp": "Oħroġ mill-app"
+    "quitApp": "Oħroġ mill-app",
+    "closeConversation": "Agħlaq il-konverżazzjoni",
+    "togglePin": "Waħħal jew aqla’ l-konverżazzjoni"
   },
   "upload": {
     "attachFile": "Ehmeż fajl",
@@ -2339,7 +2378,8 @@
   },
   "preview": {
     "fetchFailed": "Ma setgħetx tinġieb il-previżjoni",
-    "loadFailed": "Ma setgħetx titgħabba l-previżjoni"
+    "loadFailed": "Ma setgħetx titgħabba l-previżjoni",
+    "archive": "Arkivju"
   },
   "download": {
     "failed": "It-tniżżil falla"
@@ -2353,6 +2393,34 @@
     "description": "Japplika għal dan il-kont fuq dan l-apparat.",
     "invalid": "Il-minimu ssejvjat huwa invalidu jew mhux appoġġjat",
     "failureTitle": "Il-minimu tal-konnessjoni ma ntlaħaqx",
-    "failureBody": "Ma ntbagħtet ebda data tad-dħul. Erġa’ pprova jew editja s-server mingħajr ma tbiddel il-minimu."
+    "failureBody": "Ma ntbagħtet ebda data tad-dħul. Erġa’ pprova jew editja s-server mingħajr ma tbiddel il-minimu.",
+    "level1Option": "Livell 1 jew ogħla — TLS 1.2+",
+    "level2Option": "Livell 2 jew ogħla — TLS 1.3",
+    "level3Option": "Livell 3 biss — TLS 1.3 ibridu"
+  },
+  "tlsHelp": {
+    "liveTitle": "Dwar il-livelli TLS",
+    "minimumTitle": "Dwar il-livelli minimi",
+    "rule": "Jekk tissettja minimu, Yakyu Chat jimblokka d-dħul meta l-konnessjoni ma tissodisfahx.",
+    "scope": "Dawn il-livelli jiddeskrivu TLS bejn Yakyu Chat u s-server tiegħek, mhux il-kriptaġġ minn tarf sa tarf tal-messaġġi jew il-konnessjonijiet bejn is-servers.",
+    "requirements": "Il-livelli 1–3 jeħtieġu identità tas-server ivverifikata, sett ta’ ċifri approvat u metodu ta’ skambju taċ-ċwievet approvat. Ċavetta fdata għal dan il-kont tista’ tivverifika l-identità tas-server.",
+    "requirementsMobile": "Il-livelli 1–3 jeħtieġu identità tas-server ivverifikata, sett ta’ ċifri approvat u metodu ta’ skambju taċ-ċwievet approvat. Ċavetta fdata għal dan il-kont tista’ tivverifika l-identità tas-server. Il-konnessjoni xorta trid tissodisfa r-rekwiżiti tal-kriptaġġ tal-livell.",
+    "level": "Livell {{level}}",
+    "level1": "TLS 1.2 bi skambju klassiku taċ-ċwievet.",
+    "level2": "TLS 1.3 bi skambju klassiku taċ-ċwievet.",
+    "level3": "TLS 1.3 bi skambju ibridu postkwantistiku taċ-ċwievet (klassiku u ML-KEM).",
+    "level0": "Il-livell 0 iwissi dwar algoritmu obsolet; ma jistax jintgħażel bħala minimu.",
+    "none": "Iżomm in-negozjar normali mingħajr ma jżid rekwiżit ta’ livell TLS.",
+    "accept1": "Jaċċetta l-livelli 1, 2 u 3.",
+    "accept2": "Jaċċetta l-livelli 2 u 3.",
+    "accept3": "Jaċċetta biss il-livell 3.",
+    "availability": "L-għażliet il-ġodda jiddependu fuq dak li din il-verżjoni tal-app tista’ tinforza, mhux fuq il-livell tal-konnessjoni attwali."
+  },
+  "pins": {
+    "pinChat": "Waħħal iċ-chat",
+    "unpinChat": "Aqla’ ċ-chat",
+    "pinRoom": "Waħħal il-kamra",
+    "unpinRoom": "Aqla’ l-kamra",
+    "pinned": "Imwaħħal"
   }
 }

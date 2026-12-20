@@ -1,17 +1,17 @@
 // @scope.file app.components.sidebar_components.account_menu
-// @hash sha256:1a9bf78172383ac8
+// @hash sha256:c073976e3ac94b33
 // @ref default app.components.connection_step sha256:7ba65ad214762d48
-// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
+// @ref default app.hooks.use_close_on_escape sha256:dfdae32e2a1c1ef1
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.hooks.use_console sha256:7b590d3aba697b0c
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default app.startup.reconnect_intent sha256:13d5b75542612959
-// Own the sidebar account footer trigger, presence/status popover (or mobile BottomSheet), account switcher integration, utility modals (about, changelog, console, logout confirmation), and unified degraded-connection status summary.
-import React, { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
+// Own the sidebar account footer trigger, presence/status popover (or mobile BottomSheet), account switcher integration, help/about shortcuts, logout confirmation, and unified degraded-connection status summary.
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useClickOutside, useIsMobileWeb, useAnchoredMenu } from '@/hooks'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
@@ -39,16 +39,13 @@ import {
 import { Avatar } from '../Avatar'
 import { Tooltip } from '../Tooltip'
 import { ModalOverlay } from '../ModalOverlay'
-import { AboutModal } from '../AboutModal'
 import { TextInput } from '../ui/TextInput'
 import { BottomSheet } from '../ui/BottomSheet'
 import { DEGRADED_STATUS_GRACE_MS, useConnectionStep } from '../ConnectionStep'
-import { PRESENCE_COLORS } from '@/constants/ui'
+import { PRESENCE_COLORS, REPORT_ISSUE_URL } from '@/constants/ui'
 import { suspendHoverTooltips } from '@/utils/tooltipBus'
 import { AccountSwitcher, type AccountSwitcherModel } from './AccountSwitcher'
 import { markReconnectCancelled } from '@/utils/reconnectIntent'
-
-const ChangelogModal = lazy(() => import('../ChangelogModal').then((m) => ({ default: m.ChangelogModal })))
 
 export { DEGRADED_STATUS_GRACE_MS }
 
@@ -85,6 +82,7 @@ const ITEM_SELECTOR = '[data-account-item]:not(:disabled)'
 interface AccountMenuProps {
   onLogout: (shouldCleanLocalData: boolean) => void | Promise<void>
   onOpenProfile: () => void
+  onOpenAbout?: () => void
   /** Tab-cycling zone ref (the account row is the fourth keyboard area). */
   zoneRef?: React.MutableRefObject<HTMLElement | null>
   accountSwitcher?: AccountSwitcherModel
@@ -177,7 +175,7 @@ function AccountStatusLine({ text, tone }: { text: string; tone: StatusTone }) {
   )
 }
 
-export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher, allowCleanLocalData = true, rememberAccount }: AccountMenuProps) {
+export function AccountMenu({ onLogout, onOpenProfile, onOpenAbout, zoneRef, accountSwitcher, allowCleanLocalData = true, rememberAccount }: AccountMenuProps) {
   const { t } = useTranslation()
   const isOpen = useModalStore((s) => s.presenceMenu)
   const modalOpen = useModalStore((s) => s.open)
@@ -195,11 +193,8 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
   const step = useConnectionStep()
 
   const [statusInput, setStatusInput] = useState(statusMessage || '')
-  const [showAbout, setShowAbout] = useState(false)
-  const [showChangelog, setShowChangelog] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
-  // Help and app info live behind one row: a flyout beside the menu on desktop, a second
-  // page of the sheet on a phone.
+  // Help is a flyout beside the menu on desktop, a second page of the sheet on a phone.
   const [helpOpen, setHelpOpen] = useState(false)
   const [helpPos, setHelpPos] = useState<{ left: number; top: number } | null>(null)
   const helpRowRef = useRef<HTMLButtonElement>(null)
@@ -457,7 +452,16 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
 
   const helpItems = (
     <>
-      <button type="button" role="menuitem" data-account-item onClick={run(() => setShowChangelog(true))} className={itemClass}>
+      <button
+        type="button"
+        role="menuitem"
+        data-account-item
+        onClick={() => {
+          close(true)
+          modalOpen('changelog')
+        }}
+        className={itemClass}
+      >
         <Sparkles className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
         <span className="truncate">{t('menu.whatsNew')}</span>
       </button>
@@ -468,7 +472,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
         </button>
       )}
       <a
-        href="https://github.com/EvensonCalder/yakyu-chat/issues"
+        href={REPORT_ISSUE_URL}
         target="_blank"
         rel="noopener noreferrer"
         role="menuitem"
@@ -486,10 +490,6 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
           <span className="truncate">{consoleOpen ? t('menu.hideConsole') : t('menu.showConsole')}</span>
         </button>
       )}
-      <button type="button" role="menuitem" data-account-item onClick={run(() => setShowAbout(true))} className={itemClass}>
-        <Info className="size-4 flex-shrink-0" aria-hidden="true" />
-        <span className="truncate">{t('menu.about')}</span>
-      </button>
     </>
   )
 
@@ -539,6 +539,10 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
   const menuBody = (
     <>
       {helpRow}
+      <button type="button" role="menuitem" data-account-item onClick={run(() => onOpenAbout?.())} className={itemClass}>
+        <Info className="size-4 flex-shrink-0" aria-hidden="true" />
+        <span className="truncate">{t('menu.about')}</span>
+      </button>
 
       <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
 
@@ -735,13 +739,6 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
           {helpOpen ? helpPage : menuBody}
         </div>
       </BottomSheet>
-
-      {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
-      {showChangelog && (
-        <Suspense fallback={null}>
-          <ChangelogModal onClose={() => setShowChangelog(false)} />
-        </Suspense>
-      )}
 
       {showLogoutConfirm && (
         <ModalOverlay onClose={() => setShowLogoutConfirm(false)} width="max-w-xs" panelClassName="overflow-hidden">

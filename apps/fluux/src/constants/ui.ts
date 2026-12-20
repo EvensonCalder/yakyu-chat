@@ -1,5 +1,5 @@
 // @scope.file app.constants.ui
-// @hash sha256:fe9dd78d5cfe6c8d
+// @hash sha256:85ad16ea411d3b0c
 // Shared UI constants for suggestion-group caps, draft-save debounce delay, and Tailwind presence-indicator class mappings.
 // Distinguishes app-offline indicator styling from contact-level offline presence.
 
@@ -13,6 +13,8 @@ import type { PresenceStatus } from '@fluux/sdk'
 
 /** Maximum rows per searchable suggestion group; filter before applying this limit. */
 export const MAX_SUGGESTIONS = 50
+
+export const REPORT_ISSUE_URL = 'https://github.com/EvensonCalder/yakyu-chat/issues'
 
 export const DRAFT_SAVE_DELAY_MS = 300
 

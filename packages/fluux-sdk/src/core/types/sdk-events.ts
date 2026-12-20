@@ -1,5 +1,5 @@
 // @scope.file sdk.core.types.sdk_events
-// @hash sha256:a4fdd37cae98c16d
+// @hash sha256:997a92f228bcd78a
 // Define the complete typed SDKEvents map across all domains (connection, chat, room, contacts, notifications, blocking, admin, console, storage, stanza, and demo) along with payload and handler helper types. Serves as the event-bus contract decoupling XMPPClient modules from Zustand stores and external consumers.
 import type { ConnectionErrorKind } from '../modules/transportErrors'
 import type { ChatMessageTarget } from './chat'
@@ -225,6 +225,14 @@ export interface ChatEvents {
   'saved:synced': {
     upserts: SavedMessage[]
     removedIds: string[]
+  }
+
+  /**
+   * Fluux private PEP: another device of the same account published its
+   * pinned conversations. Carries the whole ordered list.
+   */
+  'pinned:synced': {
+    pins: Array<{ jid: string; kind: 'chat' | 'room' }>
   }
 
   /** Message delivery error received from server */

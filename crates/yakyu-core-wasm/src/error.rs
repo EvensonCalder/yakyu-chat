@@ -1,7 +1,7 @@
 // @scope.file yakyu_core_wasm.error
 // @hash sha256:1bcbe7385f34d4fa
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
 // Structured JSON error serialization (`{ code, message }`) bridging `yakyu_core::CoreError` and validation failures into JS/Web Worker `JsValue` rejections.
 
 use serde::{Deserialize, Serialize};

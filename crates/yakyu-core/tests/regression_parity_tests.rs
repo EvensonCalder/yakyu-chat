@@ -1702,12 +1702,15 @@ async fn disconnect_and_remove_account_invalidate_fast_token_sends_xep0484_and_d
                 .text();
             assert_eq!(B64.decode(init_b64.trim()).unwrap(), expected_resp);
 
+            let proof = yakyu_xmpp::compute_fast_server_proof("tok-logout-abc");
             inval_server
-                .send_raw(
+                .send_raw(&format!(
                     "<success xmlns='urn:xmpp:sasl:2'>\
                        <authorization-identifier>alice@example.com</authorization-identifier>\
+                       <additional-data>{}</additional-data>\
                      </success>",
-                )
+                    B64.encode(proof)
+                ))
                 .unwrap();
             inval_server
         });

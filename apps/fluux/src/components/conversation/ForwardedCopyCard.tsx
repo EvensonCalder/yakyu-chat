@@ -9,7 +9,7 @@
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.utils.forward_origin sha256:313a572e69778592
 // @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
 // @ref default ui.avatar sha256:b14db9e53632207b

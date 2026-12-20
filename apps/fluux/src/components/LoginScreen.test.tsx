@@ -130,6 +130,26 @@ const { mockHasSavedCredentials, mockGetCredentials, mockSaveCredentials, mockDe
     mockDeleteCredentials: vi.fn(),
 }))
 
+const {
+    mockGetCertificateReview,
+    mockTrustCertificate,
+    mockWithdrawCertificateReview,
+    mockForgetTrustedCertificate,
+} = vi.hoisted(() => ({
+    mockGetCertificateReview: vi.fn().mockResolvedValue(null),
+    mockTrustCertificate: vi.fn().mockResolvedValue(undefined),
+    mockWithdrawCertificateReview: vi.fn().mockResolvedValue(undefined),
+    mockForgetTrustedCertificate: vi.fn().mockResolvedValue(undefined),
+}))
+
+vi.mock('@/utils/certificateTrust', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/utils/certificateTrust')>()),
+    getCertificateReview: mockGetCertificateReview,
+    trustCertificate: mockTrustCertificate,
+    withdrawCertificateReview: mockWithdrawCertificateReview,
+    forgetTrustedCertificate: mockForgetTrustedCertificate,
+}))
+
 vi.mock('@/utils/keychain', () => ({
     hasSavedCredentials: mockHasSavedCredentials,
     getCredentials: mockGetCredentials,
@@ -942,5 +962,54 @@ describe('LoginScreen credential validation', () => {
         fireEvent.click(screen.getByRole('button', { name: 'login.showPassword' }))
         expect(password.type).toBe('text')
         assertTraits()
+    })
+})
+
+describe('LoginScreen certificate approval', () => {
+    const FINGERPRINT = '17596809a6250e4953dd25deaea73b75714fc09c7fa1e17b3602c61030f2eeb9'
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+        localStorage.clear()
+        useAdvancedModeStore.setState({ advancedMode: false })
+        usePlatform('desktop', 'macos')
+        mockConnect.mockResolvedValue(undefined)
+        mockGetCertificateReview.mockResolvedValue({
+            challenge: 'challenge-1',
+            kind: 'unknown-issuer',
+            account: 'fixture@example.invalid',
+            domain: 'example.invalid',
+            host: 'xmpp.example.invalid',
+            port: 5223,
+            route: 'direct-tls',
+            fingerprint: FINGERPRINT,
+            presentedLeafFingerprint: FINGERPRINT,
+            savedFingerprint: null,
+            notBefore: 1_700_000_000,
+            notAfter: 1_800_000_000,
+            reviewable: true,
+        })
+        mockTrustCertificate.mockResolvedValue(undefined)
+        mockWithdrawCertificateReview.mockResolvedValue(undefined)
+        mockUseConnection.mockReturnValue({
+            status: 'error',
+            error: 'Bridge closed: tls-error certificate-untrusted',
+            errorKind: 'tls-certificate',
+            connect: mockConnect,
+        })
+    })
+
+    it('passes certificateApproval on retry and withdraws after sign-in completes', async () => {
+        const { container } = render(<LoginScreen />)
+        fireEvent.change(container.querySelector('#jid')!, { target: { value: 'fixture@example.invalid' } })
+        fireEvent.change(container.querySelector('#password')!, { target: { value: 'local-secret' } })
+        fireEvent.click(await screen.findByTestId('certificate-open'))
+        fireEvent.click(screen.getByTestId('certificate-trust'))
+
+        await waitFor(() => expect(mockConnect).toHaveBeenCalledWith(expect.objectContaining({
+            jid: 'fixture@example.invalid',
+            certificateApproval: 'challenge-1',
+        })))
+        await waitFor(() => expect(mockWithdrawCertificateReview).toHaveBeenCalledWith('fixture@example.invalid', 'challenge-1'))
     })
 })

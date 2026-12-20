@@ -1,6 +1,6 @@
 // @scope.file sdk.stores.connection_store
 // @hash sha256:178d72392c9f5316
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
 // Tracks XMPP connection lifecycle status, authenticated account identity, discovered server capabilities (HTTP upload, Web Push, discovery failures), own profile details, and scoped update phases. Persists the Web Push opt-in preference under an account-scoped storage key while leaving presence state to the XState presence machine.
 
 import { classifyConnectionError, type ConnectionErrorKind } from '../core/modules/transportErrors'

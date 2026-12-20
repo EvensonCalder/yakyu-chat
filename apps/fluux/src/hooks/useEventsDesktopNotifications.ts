@@ -11,7 +11,7 @@
 // @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Posts and dismisses system notifications for actionable account events (contact requests, room invitations, and moderator voice requests) while deduplicating redeliveries across sessions via notifiedEventMemory.
 // Tracks in-flight deliveries to avoid racing dismissal when an event is resolved before OS submission completes.
 import { useEffect, useRef } from 'react'

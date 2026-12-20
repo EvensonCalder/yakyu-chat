@@ -1,9 +1,10 @@
 // @scope.file app.components.chat_header
-// @hash sha256:cec6939ff3d29590
+// @hash sha256:eb795a255e77b587
 // @ref default app.components.header.encryption_shield sha256:dffc44f678724575
 // @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
-// @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
+// @ref default app.hooks.use_context_menu sha256:c7b92ce014f24e43
+// @ref default app.hooks.use_pinned_conversations sha256:ee5bfd29851a5d14
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.menu_selection sha256:2a33de66f5c354ba
 // @ref default app.utils.presence sha256:1118c128667d40b4
@@ -11,7 +12,7 @@
 // @ref default sdk.hooks.use_contact_time sha256:dfc0a2efc2a8d72b
 // @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
 // @ref default sdk.hooks.use_saved_messages sha256:100a1ef0f32dd5f3
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Render the conversation header for 1:1 chats and groupchats with focused per-contact presence/time subscriptions, encryption shield controls, overflow actions, and contact management dialogs.
 
 /**
@@ -39,7 +40,8 @@ import { getObservableContactPresence } from '@/utils/presence'
 import { Tooltip } from './Tooltip'
 import { ConnectionStepSlot } from './ConnectionStep'
 import { UpdateStatus } from './UpdateStatus'
-import { Archive, ArchiveRestore, ArrowLeft, Ban, CalendarDays, Clock, Copy, Hash, Bookmark, Pencil, Search, Trash2, User, UserPlus } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeft, Ban, CalendarDays, Clock, Copy, Hash, Bookmark, Pencil, Pin, PinOff, Search, Trash2, User, UserPlus } from 'lucide-react'
+import { usePinAction } from '@/hooks/usePinnedConversations'
 import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { HeaderOverflowKebab, type OverflowEntry } from './header/HeaderOverflowKebab'
 import { EncryptionShield, shouldShowEncryptionShield } from './header/EncryptionShield'
@@ -129,6 +131,7 @@ export function ChatHeader({
   const [pending, setPending] = useState<'block' | 'remove' | 'rename' | null>(null)
 
   const savedCount = useSavedCountInConversation(jid)
+  const pin = usePinAction(jid ?? '', 'chat')
   const showSaved = !!onShowSavedInConversation && savedCount > 0
 
   // One list for the ⋯ menu and the right-click menu: saved messages, search (inline on wide
@@ -148,6 +151,9 @@ export function ChatHeader({
   }
   if (onJumpToDate) {
     overflowEntries.push({ kind: 'action', key: 'jumpToDate', label: t('chat.jumpToDate.title'), icon: CalendarDays, onSelect: onJumpToDate })
+  }
+  if (pin && jid) {
+    overflowEntries.push({ kind: 'action', key: 'pin', label: pin.label, icon: pin.pinned ? PinOff : Pin, onSelect: pin.toggle })
   }
   if (!isGroupChat) {
     if (onRenameContact) {

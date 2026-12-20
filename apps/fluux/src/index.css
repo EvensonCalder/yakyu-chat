@@ -877,9 +877,9 @@ em-emoji-picker {
 }
 
 /* @scope.begin app.ui.emoji_glyph_style */
-/* @hash sha256:2be5b349cb8c8129 */
-/* @ref app.components.conversation.message_body sha256:70ecf01169f66efa : Limit the larger glyph slot to message bodies. */
-/* Paint artwork over selectable text. Give S-series glyphs in message bodies a larger slot shared by their poster and animation. */
+/* @hash sha256:fc80ea8745062520 */
+/* @ref app.components.conversation.message_body sha256:a1474c5df8bf6032 : Limit the larger glyph slot to message bodies. */
+/* Paint artwork over selectable text. Give all bundled custom emoji glyphs in message bodies a unified larger slot shared by their poster and animation. */
 .emoji-glyph {
   position: relative;
   display: inline-block;
@@ -905,13 +905,10 @@ em-emoji-picker {
 }
 
 [data-msg-text] .emoji-glyph[data-bundled-emoji] {
-  margin-inline: 0.2em;
-}
-
-[data-msg-text] .emoji-glyph[data-bundled-emoji^="s"] {
-  inline-size: 2.25em;
-  block-size: 2.25em;
-  vertical-align: text-bottom;
+  inline-size: 1.85em;
+  block-size: 1.85em;
+  vertical-align: -0.35em;
+  margin-inline: 0.15em;
   overflow: hidden;
 }
 
@@ -1288,7 +1285,7 @@ html {
 
 /* @scope.begin app.ui.reduced_motion_styles */
 /* @hash sha256:d0e754554ef4a3fc */
-/* @ref default app.hooks.use_theme sha256:ab3638c231f39cdc */
+/* @ref default app.hooks.use_theme sha256:45a2ea5b5cfc61fc */
 /* Respect the app's resolved motion preference and follow the system before the root attribute is set. Disable delayed drawer visibility changes when motion is reduced. */
 [data-motion="reduced"],
 [data-motion="reduced"] *,

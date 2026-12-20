@@ -1,7 +1,7 @@
 // @scope.file app.components.message_attachments
 // @hash sha256:1ac3f2bb7fa64b2e
-// @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
-// @ref default ui.file_attachments sha256:14f7a354ea0e19cc
+// @ref default app.utils.thumbnail sha256:e4836881f7251722
+// @ref default ui.file_attachments sha256:f7ff8436b3d844fa
 // Dispatch a message's FileAttachment to the matching image, video, audio, text-preview, or document card renderer shared by 1:1 chats and MUC rooms.
 
 /**

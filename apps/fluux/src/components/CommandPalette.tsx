@@ -13,7 +13,7 @@
 // @ref default sdk.hooks.use_room sha256:942bbd0546274997
 // @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.stores.room_selectors sha256:3f16ade0f17d8bac
 // Render the global keyboard-driven command palette supporting prefix filters (>, @, #), unread/mention attention grouping, and ranked search across conversations, rooms, contacts, views, and actions.
 

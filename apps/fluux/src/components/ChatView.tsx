@@ -1,10 +1,10 @@
 // @scope.file app.components.chat_view
-// @hash sha256:104cdcbe58f67138
+// @hash sha256:4cbad474abb28bdf
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
 // @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
 // @ref default app.hooks.use_conversation_thread sha256:4eaf3a03b99eb175
@@ -31,7 +31,7 @@
 // @ref default sdk.hooks.use_roster_actions sha256:71b57e2fb8443386
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Own the 1:1 chat view, memoized message list, and composer integration, using focused store selectors and ref-backed message reads to avoid re-renders during background sync and enforcing pre-send E2EE checks.
 
 import { iosHaptic } from '@/platform/ios/haptics'
@@ -874,7 +874,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
       if (originalMsg) {
         return contactsByJid.get(getBareJid(originalMsg.from))?.name || getLocalPart(originalMsg.from)
       }
-      return fallbackId ? getLocalPart(fallbackId) : 'Unknown'
+      return fallbackId ? getLocalPart(fallbackId) : t('contacts.unknown')
     },
     (originalMsg, fallbackId, dark) => {
       // Own messages: use the dedicated AA-safe self color
@@ -898,7 +898,8 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
         avatarIdentifier: senderId || 'unknown',
       }
     },
-    isDarkMode
+    isDarkMode,
+    t,
   )
 
   // Get reactor display name (contact name, or username if not in roster)
@@ -1037,7 +1038,7 @@ export const MessageInput = memo(function MessageInput({
   sendMessage: (to: string, body: string, options?: { replyTo?: { id: string; to?: string; fallback?: { author: string; body: string; fromEncrypted?: boolean } }; attachment?: import('@fluux/sdk').FileAttachment }) => Promise<string>
   sendCorrection: (conversationId: string, messageId: ChatMessageTarget, newBody: string, attachment?: import('@fluux/sdk').FileAttachment) => Promise<void>
   retractMessage: (conversationId: string, messageId: ChatMessageTarget) => Promise<void>
-  sendChatState: (to: string, state: import('@fluux/sdk').ChatStateNotification, type?: 'chat' | 'groupchat') => Promise<void>
+  sendChatState: (to: string, state: import('@fluux/sdk').ChatStateNotification, onWritten?: () => void) => Promise<void>
   isArchived: (id: string) => boolean
   unarchiveConversation: (id: string) => void
   setDraft: (conversationId: string, text: string) => void
@@ -1236,8 +1237,10 @@ export const MessageInput = memo(function MessageInput({
     return true
   }
 
-  const handleTypingState = (state: 'composing' | 'paused') => {
-    void sendChatState(conversationId, state, type)
+  const handleTypingState = async (state: 'composing' | 'paused') => {
+    let written = false
+    await sendChatState(conversationId, state, () => { written = true })
+    return written
   }
 
   return (
@@ -1257,8 +1260,8 @@ export const MessageInput = memo(function MessageInput({
         onConsumeDraft={consumeDraft}
         onSend={(text) => trackSend(handleSend(text))}
         onSendEasterEgg={(animation) => sendEasterEgg(conversationId, type, animation)}
+        typingConversationId={conversationId}
         onSendTypingState={handleTypingState}
-        typingNotificationsEnabled={true}
         onFileSelect={onFileSelect}
         uploadState={uploadState}
         isUploadSupported={isUploadSupported}

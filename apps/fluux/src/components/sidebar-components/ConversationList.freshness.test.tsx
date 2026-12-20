@@ -13,6 +13,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useConnectionStore: (selector: (state: { status: string }) => unknown) =>
     selector({ status: 'online' }),
   useChatStore: (selector: (state: {

@@ -7,7 +7,7 @@
 // @ref default app.components.conversation.directional_history_browser_adapter sha256:bf60a86556570a7b
 // @ref default app.components.conversation.explicit_target_browser_adapter sha256:56351937e13dd04f
 // @ref default app.components.conversation.live_edge_browser_adapter sha256:9e6d955b091ec754
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.reassert_loop_monitor sha256:ed969a34d12c7d0b
 // @ref default app.components.conversation.resident_top_browser_adapter sha256:c102e0337bc48dcf
 // @ref default app.components.conversation.saved_position_browser_adapter sha256:8c78981fc2fa90d5

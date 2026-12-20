@@ -85,8 +85,6 @@ vi.mock('@/hooks', () => ({
   }),
 }))
 
-vi.mock('../AboutModal', () => ({ AboutModal: () => <div>about-modal</div> }))
-vi.mock('../ChangelogModal', () => ({ ChangelogModal: () => <div>changelog-modal</div> }))
 vi.mock('../Avatar', () => ({ Avatar: () => null }))
 vi.mock('../Tooltip', () => ({
   Tooltip: ({ children, content }: { children: React.ReactNode; content: string }) => <div data-tooltip={content}>{children}</div>,
@@ -94,11 +92,12 @@ vi.mock('../Tooltip', () => ({
 
 const row = () => screen.getByTestId('account-row')
 
-/** The main page: one help row, presence, status message, then the account actions. */
+/** The main page: help and About, presence, status message, then the account actions. */
 function expectAccountMenuOrder(menu: HTMLElement) {
   const { getByRole } = within(menu)
   expect(Array.from(menu.querySelectorAll('button, a[href], input'))).toEqual([
     getByRole('menuitem', { name: 'menu.helpAndInfo' }),
+    getByRole('menuitem', { name: 'menu.about' }),
     getByRole('menuitemradio', { name: 'presence.online' }),
     getByRole('menuitemradio', { name: 'presence.away' }),
     getByRole('menuitemradio', { name: 'presence.dnd' }),
@@ -122,7 +121,6 @@ function expectHelpItemsOrder(
     ...(onPhone && !narrowDesktop ? [] : [getByRole('menuitem', { name: 'menu.keyboardShortcuts' })]),
     getByRole('menuitem', { name: 'menu.reportIssue' }),
     ...((!onPhone || narrowDesktop) && advanced ? [getByRole('menuitem', { name: 'menu.showConsole' })] : []),
-    getByRole('menuitem', { name: 'menu.about' }),
   ])
 }
 
@@ -141,7 +139,7 @@ beforeEach(() => {
   setPresence.mockClear()
   cancelReconnect.mockClear()
   useAdvancedModeStore.setState({ advancedMode: false })
-  useModalStore.getState().close('presenceMenu')
+  useModalStore.getState().closeAll()
 })
 
 describe('AccountMenu row and menu', () => {
@@ -280,7 +278,9 @@ describe('AccountMenu row and menu', () => {
     render(<AccountMenu onLogout={vi.fn()} onOpenProfile={vi.fn()} />)
     fireEvent.click(row())
     fireEvent.keyDown(helpRow(), { key: 'ArrowRight' })
-    const [first, , , last] = within(helpFlyout()).getAllByRole('menuitem')
+    const flyoutItems = within(helpFlyout()).getAllByRole('menuitem')
+    const first = flyoutItems[0]
+    const last = flyoutItems[flyoutItems.length - 1]
     fireEvent.keyDown(first, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(last)
     fireEvent.keyDown(last, { key: 'Home' })
@@ -480,13 +480,13 @@ describe('AccountMenu row and menu', () => {
     expect(link.querySelector('svg.lucide-external-link')).not.toBeNull()
   })
 
-  it('loads the What\'s New window when it is chosen from the menu', async () => {
-    render(<AccountMenu onLogout={vi.fn()} onOpenProfile={vi.fn()} />)
-    expect(screen.queryByText('changelog-modal')).not.toBeInTheDocument()
+  it('opens the What\'s New modal when it is chosen from the menu', () => {
+    render(<AccountMenu onLogout={vi.fn()} onOpenProfile={vi.fn()} onOpenAbout={vi.fn()} />)
+    expect(useModalStore.getState().changelog).toBe(false)
     fireEvent.click(row())
     openHelp()
     fireEvent.click(within(helpFlyout()).getByRole('menuitem', { name: 'menu.whatsNew' }))
-    expect(await screen.findByText('changelog-modal')).toBeInTheDocument()
+    expect(useModalStore.getState().changelog).toBe(true)
   })
 
   it('opens when the Alt+Y shortcut opens the presence menu', () => {
@@ -508,6 +508,9 @@ describe('AccountMenu row and menu', () => {
     fireEvent.keyDown(away, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(online)
     fireEvent.keyDown(online, { key: 'ArrowUp' })
+    const aboutItem = screen.getByRole('menuitem', { name: 'menu.about' })
+    expect(document.activeElement).toBe(aboutItem)
+    fireEvent.keyDown(aboutItem, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(helpRow())
     fireEvent.keyDown(helpRow(), { key: 'End' })
     const logOut = screen.getByRole('menuitem', { name: 'menu.logOut' })
@@ -579,13 +582,17 @@ describe('AccountMenu row and menu', () => {
 
   it('reopens the phone sheet on its main page after closing from the help page', () => {
     mobile = true
-    render(<AccountMenu onLogout={vi.fn()} onOpenProfile={vi.fn()} />)
+    const onOpenAbout = vi.fn()
+    render(<AccountMenu onLogout={vi.fn()} onOpenProfile={vi.fn()} onOpenAbout={onOpenAbout} />)
     fireEvent.click(row())
     fireEvent.click(helpRow())
-    fireEvent.click(screen.getByRole('menuitem', { name: 'menu.about' }))
-    expect(screen.getByText('about-modal')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'menu.whatsNew' }))
+    expect(useModalStore.getState().changelog).toBe(true)
+    useModalStore.getState().close('changelog')
     fireEvent.click(row())
     expect(within(screen.getByRole('dialog')).getByRole('menuitem', { name: 'menu.helpAndInfo' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('menuitem', { name: 'menu.about' }))
+    expect(onOpenAbout).toHaveBeenCalledTimes(1)
   })
 })
 

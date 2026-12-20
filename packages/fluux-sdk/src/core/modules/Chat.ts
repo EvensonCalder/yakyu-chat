@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.chat
-// @hash sha256:8ec085f18d48f102
+// @hash sha256:e1707225fd9c57c6
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sdk.core.errors sha256:fa6dccf614da9ba0
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -1387,6 +1387,7 @@ export class Chat extends BaseModule {
    *
    * @param to - Recipient JID (user for chat, room for groupchat)
    * @param state - The chat state to send
+   * @param onWritten - Called only after the transport accepts the stanza
    *
    * @example
    * ```typescript
@@ -1405,7 +1406,7 @@ export class Chat extends BaseModule {
    * - Common states: 'composing' (typing), 'paused' (stopped typing),
    *   'active' (focused), 'inactive' (not focused), 'gone' (left)
    */
-  async sendChatState(to: string, state: ChatStateNotification): Promise<void> {
+  async sendChatState(to: string, state: ChatStateNotification, onWritten?: () => void): Promise<void> {
     const type = this.conversationKind(to)
     const recipient = type === 'chat' ? getBareJid(to) : to
 
@@ -1421,6 +1422,7 @@ export class Chat extends BaseModule {
       xml('no-store', { xmlns: NS_HINTS }),
     )
     await this.deps.sendStanza(message)
+    onWritten?.()
   }
 
 

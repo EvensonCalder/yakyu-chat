@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_grouping
-// @hash sha256:4aa81d04946cabfd
+// @hash sha256:218b1529e7fe66ac
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // Pure chronological date grouping, avatar-burst boundary rules (shouldShowAvatar, groupHeaderIndex), whisper-thread span classification, reactive poll-close gating (canClosePoll), and active-list scrollToMessage forwarding. Breaks avatar groups on sender, 5-minute gap, /me exit, encryption protocol, or whisper-counterpart changes.
 import type { MessageRowRef } from '@fluux/sdk'
@@ -46,7 +46,7 @@ interface GroupingSecurityContext {
 /**
  * Base message interface for grouping (works with both Message and RoomMessage)
  */
-interface GroupableMessage {
+export interface GroupableMessage {
   id: string
   timestamp: Date
   from: string
@@ -124,12 +124,24 @@ export interface MessageGroup<T extends GroupableMessage> {
  * messages may arrive out of order (e.g., delayed messages via live path,
  * cached messages merged with live messages).
  */
+const dateKeyByTimestamp = new WeakMap<Date, string>()
+
+/** `yyyy-MM-dd` of a timestamp, formatted once per Date object (date-fns `format` dominated regrouping). */
+export function dateKey(timestamp: Date): string {
+  let key = dateKeyByTimestamp.get(timestamp)
+  if (key === undefined) {
+    key = format(timestamp, 'yyyy-MM-dd')
+    dateKeyByTimestamp.set(timestamp, key)
+  }
+  return key
+}
+
 export function groupMessagesByDate<T extends GroupableMessage>(messages: T[]): MessageGroup<T>[] {
   // Collect messages by date using a Map
   const groupMap = new Map<string, T[]>()
 
   for (const msg of messages) {
-    const dateStr = format(msg.timestamp, 'yyyy-MM-dd')
+    const dateStr = dateKey(msg.timestamp)
     const existing = groupMap.get(dateStr)
     if (existing) {
       existing.push(msg)

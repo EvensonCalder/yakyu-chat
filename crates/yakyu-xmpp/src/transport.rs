@@ -1,7 +1,7 @@
 // @scope.file yakyu_xmpp.transport
 // @hash sha256:769ab05a20f104f6
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
+// @ref default yakyu_xmpp.ns sha256:4de8c8309a9419ae
 // Define the platform-agnostic `XmppTransport` async trait, `TransportFrame` enum, and incremental `XmlStreamFramer` supporting both RFC 6120 TCP streams and RFC 7395 WebSocket frames.
 // Preserves root `<stream:stream>` namespace declarations for top-level stanza parsing in `minidom`, rejects `<!DOCTYPE`/`<!ENTITY`, and handles arbitrary UTF-8 chunk boundaries.
 

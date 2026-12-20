@@ -1,7 +1,7 @@
 // @scope.file app.components.settings_components.notifications_settings
-// @hash sha256:ef7cc0427b3136b2
+// @hash sha256:11980af33944c3ab
 // @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
-// @ref default app.hooks.use_web_push sha256:e1826164566a8479
+// @ref default app.hooks.use_web_push sha256:b65a2698b20e9074
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.stores.settings_store sha256:54db3770ee97b852
 // @ref default app.ui.notification_volume_track sha256:9cf55c0f8c063b87
@@ -22,7 +22,7 @@ import {
   refreshNotificationPermission,
   requestNotificationPermission,
 } from '@/hooks/useNotificationPermission'
-import { disableWebPushRegistration, isWebPushSupported, requestWebPushRegistration, webPushUnavailableLabel } from '@/hooks/useWebPush'
+import { captureWebPushService, disableWebPushRegistration, isWebPushSupported, requestWebPushRegistration, webPushUnavailableLabel } from '@/hooks/useWebPush'
 import { NotificationSoundSetting } from '@/platform/ios/NotificationSoundSetting'
 import { NotificationPreviewSetting } from '@/platform/ios/NotificationPreviewSetting'
 import { IosNotificationsCard } from './IosNotificationsCard'
@@ -103,7 +103,11 @@ async function disableWebPush(client: Client, connectionStore: ConnectionStore):
   try {
     const { webPushServices } = connectionStore.getState()
     const service = webPushServices[0]
-    if (service && await disableWebPushRegistration(client, service)) connectionStore.getState().setWebPushEnabled(false)
+    if (!service) return
+    const isCurrent = captureWebPushService(client, service)
+    if (await disableWebPushRegistration(client, service) && isCurrent()) {
+      connectionStore.getState().setWebPushEnabled(false)
+    }
   } catch (err) {
     console.error('[WebPush] Disable failed:', err)
   }
@@ -494,7 +498,7 @@ export function NotificationsSettings() {
 
       {showTraySetting && (
         <SettingsSection
-          title={t('settings.systemTray.title')}
+          title={t('settings.systemTray.title', { context: windowsDesktop ? 'windows' : undefined })}
           description={t(
             linuxDesktop
               ? 'settings.systemTray.descriptionLinux'

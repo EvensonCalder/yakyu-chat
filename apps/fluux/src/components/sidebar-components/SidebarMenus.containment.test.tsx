@@ -1,3 +1,4 @@
+import { scrollAnchorUp } from '@/test-utils/scroll'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Contact, Room } from '@fluux/sdk'
@@ -35,6 +36,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
 }))
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useConnectionStore: (select: (s: unknown) => unknown) => select({ status: 'online' }),
   useRosterStore: (select: (s: unknown) => unknown) => select({
     contactSidebarEntries: () => [`offline ${fixture.contact.jid}`],
@@ -75,14 +77,15 @@ describe('issue #1790 — every sidebar long-press menu escapes the scrolling li
           {isContact ? <ContactList onStartChat={fixture.startChat} /> : <RoomsList />}
         </div>,
       )
-      const row = screen.getByText(isContact ? fixture.contact.name : fixture.room.name)
+      const name = screen.getByText(isContact ? fixture.contact.name : fixture.room.name)
+      const row = name.closest('.touch-menu-row')!
       const label = isContact ? 'contacts.startChat' : 'rooms.leaveRoom'
       expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
       const hold = () => {
-        fireEvent.touchStart(row, { touches: [fixture.holdPoint] })
+        fireEvent.touchStart(name, { touches: [fixture.holdPoint] })
         // The hook owns the delay; this owner checks the resulting menu.
         act(() => vi.runOnlyPendingTimers())
-        fireEvent.touchEnd(row)
+        fireEvent.touchEnd(name)
       }
       hold()
       const action = screen.getByRole('button', { name: label })
@@ -104,7 +107,7 @@ describe('issue #1790 — every sidebar long-press menu escapes the scrolling li
       fireEvent.mouseDown(document.body)
       expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
       hold()
-      fireEvent.scroll(screen.getByTestId('scrolling-list'))
+      scrollAnchorUp(screen.getByTestId('scrolling-list'), row)
       expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
       hold()
       unmount()

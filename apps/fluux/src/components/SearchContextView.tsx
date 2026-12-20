@@ -1,9 +1,9 @@
 // @scope.file app.components.search_context_view
-// @hash sha256:aebed779dcae5aa6
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
-// @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
+// @hash sha256:94c5e0df492decd1
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
+// @ref default app.components.conversation.room_sender_resolution sha256:75f5bbac1f82fd2c
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
-// @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
+// @ref default app.hooks.use_theme sha256:45a2ea5b5cfc61fc
 // @ref default app.utils.search_result_identity sha256:c4ac209730466323
 // @ref default app.utils.sender_color sha256:e92ba6e7aee04035
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -15,7 +15,7 @@
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // Read-only message context viewer for search results (SearchContextView) plus shared SearchContextMessageList, chatSearchContextRowId, and mergeContextMessages helpers reused by SavedPane and StrangerRequestPreviewView. Loads surrounding history from IndexedDB cache (falling back to server MAM when sparse), deduplicates logical messages across sources, and cancels stale loads across account or result changes.
 import { searchResultMessageIdentity } from '@/utils/searchResultIdentity'
@@ -528,7 +528,7 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
           if (originalMsg?.isOutgoing) return ownNickname || getLocalPart(originalMsg.from)
           if (isRoom && originalMsg?.type === 'groupchat') return (originalMsg as RoomMessage).nick
           if (originalMsg) return contactsByJid.get(getBareJid(originalMsg.from))?.name || getLocalPart(originalMsg.from)
-          return fallbackId ? getLocalPart(fallbackId) : 'Unknown'
+          return fallbackId ? getLocalPart(fallbackId) : t('contacts.unknown')
         },
         (originalMsg, fallbackId, dark) => {
           if (originalMsg?.isOutgoing) return 'var(--fluux-text-self)'
@@ -561,7 +561,8 @@ export const SearchContextMessageList = memo(function SearchContextMessageList({
           const contact = senderId ? contactsByJid.get(senderId) : undefined
           return { avatarUrl: contact?.avatar, avatarIdentifier: senderId || 'unknown' }
         },
-        isDarkMode
+        isDarkMode,
+        t,
       )
 
       // Get my current reactions (room messages use nicks, 1:1 use bare JIDs)

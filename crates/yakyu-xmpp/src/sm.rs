@@ -1,7 +1,7 @@
 // @scope.file yakyu_xmpp.sm
 // @hash sha256:3b10852f7f41893c
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
+// @ref default yakyu_xmpp.ns sha256:4de8c8309a9419ae
 // Implement the Sans-I/O XEP-0198 Stream Management state machine with wrapping mod-2^32 inbound/outbound counters, bounded unacked stanza queue, resume token persistence, and safe replay after resumption.
 // Reconciles server `h` counts ahead of local state without underflowing (avoiding xmpp.js ackQueue crashes) and only replays stanzas left unacknowledged by `<resumed/>`.
 

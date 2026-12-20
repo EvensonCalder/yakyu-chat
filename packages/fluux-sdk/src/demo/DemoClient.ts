@@ -2,7 +2,7 @@
 // @hash sha256:552db4b45c4e0a37
 // @ref default sdk.core.default_store_bindings sha256:7bd0be6d9a335f6a
 // @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // @ref default sdk.core.presence_reader sha256:8c5edf9158da0175
 // @ref default sdk.demo.stress sha256:7938c9cf5f961558

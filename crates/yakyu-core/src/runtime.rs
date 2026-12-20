@@ -1,20 +1,20 @@
 // @scope.file yakyu_core.runtime
-// @hash sha256:e7166ace747cd86c
+// @hash sha256:3bc9d7a087455320
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default yakyu_core.e2ee sha256:33d599a9f519f583
-// @ref default yakyu_core.session sha256:35e442692f07d00c
+// @ref default yakyu_core.session sha256:1373f37626796b03
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // @ref default yakyu_store.sqlite sha256:c3b7281a091b80b5
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
+// @ref default yakyu_xmpp.transport_native sha256:d36576d6a41edeee
 // @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
 // @ref default yakyu_xmpp.mock sha256:11f5177f0a026374
 // @ref default yakyu_xmpp.sasl sha256:8ddf995c0e0688d5
-// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_core.lib sha256:e8dcb231749dfbdb
 // @ref default yakyu_store.indexeddb sha256:a14a73dba692f748
 // Multi-account coordinator managing isolated `AccountSession` instances behind one unified `CoreCommand` dispatcher, `EventBus`, and `UiSnapshot` aggregator across Native and WebAssembly targets.
 
@@ -452,7 +452,10 @@ impl YakyuRuntime {
                 }
                 Err(CoreError::AccountNotFound(bare))
             }
-            CoreCommand::Connect { account_jid } => {
+            CoreCommand::Connect {
+                account_jid,
+                certificate_approval: _,
+            } => {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     Box::pin(self.connect_native_account(&account_jid)).await?;
@@ -688,7 +691,7 @@ pub fn command_account_jid(cmd: &CoreCommand) -> Option<String> {
     match cmd {
         CoreCommand::AddAccount { config } => Some(config.jid.clone()),
         CoreCommand::RemoveAccount { account_jid, .. }
-        | CoreCommand::Connect { account_jid }
+        | CoreCommand::Connect { account_jid, .. }
         | CoreCommand::Disconnect { account_jid, .. }
         | CoreCommand::SetPresence { account_jid, .. }
         | CoreCommand::SetCsi { account_jid, .. }
@@ -742,6 +745,8 @@ pub fn command_account_jid(cmd: &CoreCommand) -> Option<String> {
         | CoreCommand::SaveMessage { account_jid, .. }
         | CoreCommand::RemoveSavedMessage { account_jid, .. }
         | CoreCommand::ListSavedMessages { account_jid }
+        | CoreCommand::FetchPinnedConversations { account_jid }
+        | CoreCommand::PublishPinnedConversations { account_jid, .. }
         | CoreCommand::UpdateConversationPrefs { account_jid, .. }
         | CoreCommand::SetDraft { account_jid, .. }
         | CoreCommand::SetForcedPlaintext { account_jid, .. }

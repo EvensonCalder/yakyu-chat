@@ -1,16 +1,21 @@
 // @scope.file app.hooks.use_keyboard_shortcuts
-// @hash sha256:9fb31aab41ae8e8d
+// @hash sha256:a3f050a347e26557
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.stores.advanced_mode_store sha256:b7efd5b234f8ea40
+// @ref default app.stores.modal_store sha256:ee1c21cb9fc0ea30
 // @ref default app.utils.ime sha256:f8b1486f2497ca11
+// @ref default app.utils.sidebar_pin_order sha256:602eb60e64170555
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// Registers global window keyboard shortcuts, cross-platform key matching (including physical e.code for Alt combos and AZERTY digit handling), shortcut label formatting, and the layered Escape priority chain.
+// Registers global window keyboard shortcuts, cross-platform key matching (including physical e.code for Alt combos, exactModifiers for desktop Cmd/Ctrl+W close-conversation, and AZERTY digit handling), cache-first shortcut navigation, shortcut label formatting, and the layered Escape priority chain.
 // Reads chat, room, modal, settings, and advanced-mode stores non-reactively via getState() at keypress time to prevent render loops during MAM sync.
 import { useEffect, useRef } from 'react'
-import { useModalStore } from '@/stores/modalStore'
+import { MODAL_ESCAPE_PRIORITY, useModalStore } from '@/stores/modalStore'
+import { platform as hostPlatform } from '@/platform'
 import { useSDKStores } from '@fluux/sdk'
 import { useSettingsStore } from '../stores/settingsStore'
 import { isAdvancedMode } from '@/stores/advancedModeStore'
 import { isImeComposingKey } from '@/utils/ime'
+import { messageSidebarOrder, roomSidebarEntries, roomSidebarOrder } from '@/utils/sidebarPinOrder'
 
 export interface ShortcutDefinition {
   key: string
@@ -20,6 +25,10 @@ export interface ShortcutDefinition {
   action: () => void
   /** If true, shortcut is shown in help but not intercepted (handled by system) */
   displayOnly?: boolean
+  /** Key label override for help display. */
+  displayKey?: string
+  /** Match Ctrl and Meta strictly instead of treating them as cross-platform interchangeable. */
+  exactModifiers?: boolean
 }
 
 type SidebarView = 'messages' | 'rooms' | 'contacts' | 'admin' | 'settings' | 'search' | 'saved'
@@ -32,10 +41,15 @@ interface UseKeyboardShortcutsOptions {
   onCreateQuickChat: () => void
   onOpenCommandPalette: () => void
   onOpenPresenceMenu: () => void
+  /** Pin or unpin the open chat or room. */
+  onTogglePin?: () => void
+  onCloseConversation?: () => void
   sidebarView: SidebarView
   onSidebarViewChange: (view: SidebarView) => void
-  navigateToMessages: (jid?: string) => void
-  navigateToRooms: (jid?: string) => void
+  /** Cache-first conversation navigation (preferred over raw navigateToMessages/navigateToRooms). */
+  onOpenConversation?: (view: 'messages' | 'rooms', jid: string) => void
+  navigateToMessages?: (jid?: string) => void
+  navigateToRooms?: (jid?: string) => void
   /** Toggle find-on-page in the active conversation/room view */
   onFindOnPage?: () => void
   /** Navigate to next find-on-page match */
@@ -81,7 +95,9 @@ function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutDefinition): boolea
 
   // For cross-platform: ctrl on Windows/Linux, meta (Cmd) on Mac
   const isMod = needsCtrl || needsMeta
-  const hasCorrectMod = isMod ? (e.ctrlKey || e.metaKey) : (!e.ctrlKey && !e.metaKey)
+  const hasCorrectMod = shortcut.exactModifiers
+    ? e.ctrlKey === needsCtrl && e.metaKey === needsMeta
+    : isMod ? (e.ctrlKey || e.metaKey) : (!e.ctrlKey && !e.metaKey)
 
   if (!hasCorrectMod) return false
   if (needsAlt !== e.altKey) return false
@@ -124,7 +140,7 @@ function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutDefinition): boolea
  * during MAM loading.
  */
 export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): ShortcutDefinition[] {
-  const { chat: chatStore, room: roomStore } = useSDKStores()
+  const { chat: chatStore, room: roomStore, pinned: pinnedStore } = useSDKStores()
   const {
     onToggleShortcutHelp,
     onToggleConsole,
@@ -133,8 +149,11 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
     onCreateQuickChat,
     onOpenCommandPalette,
     onOpenPresenceMenu,
+    onTogglePin,
+    onCloseConversation,
     sidebarView,
     onSidebarViewChange,
+    onOpenConversation,
     navigateToMessages,
     navigateToRooms,
     onFindOnPage,
@@ -144,6 +163,11 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
   } = options
 
   const platform = getPlatform()
+  const host = hostPlatform()
+  const closeConversationModifier = host.shell !== 'desktop' ? null
+    : host.os === 'macos' ? 'meta'
+    : host.os === 'windows' || host.os === 'linux' ? 'ctrl'
+    : null
   const supportsQuitShortcut = platform === 'windows' || platform === 'linux'
   const quitShortcut: ShortcutDefinition | null = supportsQuitShortcut && onQuitApp
     ? {
@@ -155,40 +179,50 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
     }
     : null
 
-  // NOTE: Use the vanilla stores instead of useChat()/useRoom() hooks.
-  // Those hooks subscribe to conversations/rooms which change during MAM loading,
-  // causing unnecessary re-renders. getState() reads create no subscriptions.
-  // activateConversation/activateRoom hydrate the message cache before setting
-  // active, so the switched-to view never renders empty.
-  const setActiveConversation = (id: string | null) =>
-    chatStore.getState().activateConversation(id)
-  const setActiveRoom = (roomJid: string | null) =>
-    roomStore.getState().activateRoom(roomJid)
+  const openConversation = (view: 'messages' | 'rooms', id: string) => {
+    if (onOpenConversation) {
+      onOpenConversation(view, id)
+      return
+    }
+    if (view === 'messages') {
+      void roomStore.getState().activateRoom(null)
+      void chatStore.getState().activateConversation(id)
+      navigateToMessages?.(id)
+    } else {
+      void chatStore.getState().activateConversation(null)
+      void roomStore.getState().activateRoom(id)
+      navigateToRooms?.(id)
+    }
+  }
+  const selectedDirectChatId = (chats: ReturnType<typeof chatStore.getState>) =>
+    chats.activationPending ? chats.activationTarget : chats.activeConversationId
+  const selectedRoomId = (rooms: ReturnType<typeof roomStore.getState>) =>
+    rooms.activationPending ? rooms.activationTarget : rooms.activeRoomJid
 
   // Navigate to next conversation/room with unread messages
   // Conversations are checked first (priority for direct messages), then rooms sorted by recent activity
   // NOTE: Uses getState() to read current data without creating subscriptions
   const goToNextUnread = () => {
     // Read current state without subscribing
-    const conversations = Array.from(chatStore.getState().conversations.values())
-      .filter(c => !chatStore.getState().archivedConversations.has(c.id))
+    const chats = chatStore.getState()
+    const rooms = roomStore.getState()
+    const conversations = Array.from(chats.conversations.values())
+      .filter(c => !chats.archivedConversations.has(c.id))
       .sort((a, b) => {
         const aTime = a.lastMessage?.timestamp instanceof Date ? a.lastMessage.timestamp.getTime() : 0
         const bTime = b.lastMessage?.timestamp instanceof Date ? b.lastMessage.timestamp.getTime() : 0
         return bTime - aTime
       })
-    const activeConversationId = chatStore.getState().activeConversationId
-    const activeRoomJid = roomStore.getState().activeRoomJid
-    const joinedRooms = roomStore.getState().joinedRooms()
+    const activeConversationId = selectedDirectChatId(chats)
+    const activeRoomJid = selectedRoomId(rooms)
+    const joinedRooms = rooms.joinedRooms()
 
     // First check conversations (sorted by most recent activity)
     const unreadConv = conversations.find(c =>
       c.unreadCount > 0 && c.id !== activeConversationId
     )
     if (unreadConv) {
-      void setActiveRoom(null)
-      void setActiveConversation(unreadConv.id)
-      navigateToMessages(unreadConv.id)
+      openConversation('messages', unreadConv.id)
       return
     }
 
@@ -197,7 +231,7 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
       .filter(r => (r.mentionsCount > 0 || r.unreadCount > 0) && r.jid !== activeRoomJid)
       .map(room => {
         // Get timestamp from last message (safely handle empty/missing messages)
-        const messages = roomStore.getState().messages.get(room.jid) ?? []
+        const messages = rooms.messages.get(room.jid) ?? []
         const lastMessage = messages[messages.length - 1]
         const timestamp = lastMessage?.timestamp instanceof Date
           ? lastMessage.timestamp.getTime()
@@ -207,92 +241,43 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
       .sort((a, b) => b.timestamp - a.timestamp) // Most recent first
 
     if (unreadRooms.length > 0) {
-      void setActiveConversation(null)
-      void setActiveRoom(unreadRooms[0].room.jid)
-      navigateToRooms(unreadRooms[0].room.jid)
+      openConversation('rooms', unreadRooms[0].room.jid)
     }
   }
 
-  // Navigate to previous item in current sidebar view (stops at top, no wrap)
-  // NOTE: Uses getState() to read current data without creating subscriptions
-  const goToPreviousItem = () => {
-    if (sidebarView === 'messages') {
-      // Read current state without subscribing
-      const conversations = Array.from(chatStore.getState().conversations.values())
-        .filter(c => !chatStore.getState().archivedConversations.has(c.id))
-        .sort((a, b) => {
-          const aTime = a.lastMessage?.timestamp instanceof Date ? a.lastMessage.timestamp.getTime() : 0
-          const bTime = b.lastMessage?.timestamp instanceof Date ? b.lastMessage.timestamp.getTime() : 0
-          return bTime - aTime
-        })
-      const activeConversationId = chatStore.getState().activeConversationId
-
-      // Navigate through conversations - stop at top
-      if (conversations.length === 0) return
-      const currentIndex = conversations.findIndex(c => c.id === activeConversationId)
-      if (currentIndex <= 0) return // Already at top or not found
-      void setActiveRoom(null)
-      void setActiveConversation(conversations[currentIndex - 1].id)
-    } else if (sidebarView === 'rooms') {
-      // Read current state without subscribing
-      // Use allRooms() (sorted by lastInteractedAt) filtered to joined — matches sidebar visual order
-      const joinedRooms = roomStore.getState().allRooms().filter(r => r.joined)
-      const activeRoomJid = roomStore.getState().activeRoomJid
-
-      // Navigate through joined rooms - stop at top
-      if (joinedRooms.length === 0) return
-      const currentIndex = joinedRooms.findIndex(r => r.jid === activeRoomJid)
-      if (currentIndex <= 0) return // Already at top or not found
-      void setActiveConversation(null)
-      void setActiveRoom(joinedRooms[currentIndex - 1].jid)
+  // Read the same order the sidebar renders, but Alt+Arrow still skips rooms that aren't joined.
+  const goToAdjacentItem = (step: -1 | 1) => {
+    if (sidebarView !== 'messages' && sidebarView !== 'rooms') return
+    const pins = pinnedStore?.getState().pins ?? []
+    const chats = chatStore.getState()
+    const rooms = roomStore.getState()
+    const isMessages = sidebarView === 'messages'
+    let ids: string[]
+    if (isMessages) {
+      const eligible = typeof chats.conversationSidebarIds === 'function'
+        ? chats.conversationSidebarIds()
+        : Array.from(chats.conversations.values())
+            .filter(c => !chats.archivedConversations.has(c.id))
+            .sort((a, b) => {
+              const aTime = a.lastMessage?.timestamp instanceof Date ? a.lastMessage.timestamp.getTime() : 0
+              const bTime = b.lastMessage?.timestamp instanceof Date ? b.lastMessage.timestamp.getTime() : 0
+              return bTime - aTime
+            })
+            .map(c => c.id)
+      ids = messageSidebarOrder(eligible, pins)
+    } else {
+      ids = typeof rooms.roomSidebarJids === 'function' && typeof rooms.getRoom === 'function'
+        ? roomSidebarOrder(roomSidebarEntries(rooms, pins), pins).ids.filter((jid) => rooms.getRoom(jid)?.joined)
+        : rooms.allRooms().filter(r => r.joined).map(r => r.jid)
     }
-  }
-
-  // Navigate to next item in current sidebar view (stops at bottom, no wrap)
-  // NOTE: Uses getState() to read current data without creating subscriptions
-  const goToNextItem = () => {
-    if (sidebarView === 'messages') {
-      // Read current state without subscribing
-      const conversations = Array.from(chatStore.getState().conversations.values())
-        .filter(c => !chatStore.getState().archivedConversations.has(c.id))
-        .sort((a, b) => {
-          const aTime = a.lastMessage?.timestamp instanceof Date ? a.lastMessage.timestamp.getTime() : 0
-          const bTime = b.lastMessage?.timestamp instanceof Date ? b.lastMessage.timestamp.getTime() : 0
-          return bTime - aTime
-        })
-      const activeConversationId = chatStore.getState().activeConversationId
-
-      // Navigate through conversations - stop at bottom
-      if (conversations.length === 0) return
-      const currentIndex = conversations.findIndex(c => c.id === activeConversationId)
-      // If not found (-1), select first; if at end, stay there
-      if (currentIndex < 0) {
-        void setActiveRoom(null)
-        void setActiveConversation(conversations[0].id)
-      } else if (currentIndex < conversations.length - 1) {
-        void setActiveRoom(null)
-        void setActiveConversation(conversations[currentIndex + 1].id)
-      }
-      // At bottom: do nothing
-    } else if (sidebarView === 'rooms') {
-      // Read current state without subscribing
-      // Use allRooms() (sorted by lastInteractedAt) filtered to joined — matches sidebar visual order
-      const joinedRooms = roomStore.getState().allRooms().filter(r => r.joined)
-      const activeRoomJid = roomStore.getState().activeRoomJid
-
-      // Navigate through joined rooms - stop at bottom
-      if (joinedRooms.length === 0) return
-      const currentIndex = joinedRooms.findIndex(r => r.jid === activeRoomJid)
-      // If not found (-1), select first; if at end, stay there
-      if (currentIndex < 0) {
-        void setActiveConversation(null)
-        void setActiveRoom(joinedRooms[0].jid)
-      } else if (currentIndex < joinedRooms.length - 1) {
-        void setActiveConversation(null)
-        void setActiveRoom(joinedRooms[currentIndex + 1].jid)
-      }
-      // At bottom: do nothing
-    }
+    if (ids.length === 0) return
+    const activeId = isMessages ? selectedDirectChatId(chats) : selectedRoomId(rooms)
+    const index = activeId === null ? -1 : ids.indexOf(activeId)
+    if (step < 0 && index <= 0) return
+    const targetIndex = index < 0 ? 0 : index + step
+    const id = ids[targetIndex]
+    if (!id) return
+    openConversation(isMessages ? 'messages' : 'rooms', id)
   }
 
   // Handle escape key with hierarchy (closes innermost context first)
@@ -305,6 +290,7 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
     const modals = useModalStore.getState()
     if (modals.commandPalette) { modals.close('commandPalette'); return true }
     if (modals.shortcutHelp) { modals.close('shortcutHelp'); return true }
+    if (modals.changelog) { modals.close('changelog'); return true }
     if (modals.presenceMenu) { modals.close('presenceMenu'); return true }
     if (modals.quickChat) { modals.close('quickChat'); return true }
 
@@ -461,14 +447,14 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
       modifiers: ['meta', 'alt'],
       description: 'shortcuts.previousItem',
       category: 'navigation',
-      action: goToPreviousItem,
+      action: () => goToAdjacentItem(-1),
     },
     {
       key: 'ArrowDown',
       modifiers: ['meta', 'alt'],
       description: 'shortcuts.nextItem',
       category: 'navigation',
-      action: goToNextItem,
+      action: () => goToAdjacentItem(1),
     },
     {
       key: ',',
@@ -508,6 +494,19 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
       action: onOpenCommandPalette,
     },
     ...(quitShortcut ? [quitShortcut] : []),
+    // Alt+P matches the physical key (see matchesShortcut), as macOS types π for Alt+P.
+    ...(onTogglePin
+      ? [{ key: 'p', modifiers: ['alt'], description: 'shortcuts.togglePin', category: 'actions', action: onTogglePin } satisfies ShortcutDefinition]
+      : []),
+    ...(onCloseConversation && closeConversationModifier ? [{
+      key: 'w',
+      displayKey: 'W',
+      modifiers: [closeConversationModifier],
+      exactModifiers: true,
+      description: 'shortcuts.closeConversation',
+      category: 'actions',
+      action: onCloseConversation,
+    } satisfies ShortcutDefinition] : []),
     {
       key: 'Escape',
       modifiers: [],
@@ -543,6 +542,19 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
         if (shortcut.displayOnly) continue
 
         if (matchesShortcut(e, shortcut)) {
+          if (shortcut.description === 'shortcuts.closeConversation') {
+            if (e.repeat || isImeComposingKey(e)) return
+            if (
+              MODAL_ESCAPE_PRIORITY.some(name => useModalStore.getState()[name]) ||
+              document.querySelector('[data-modal="true"], [role="menu"]') !== null
+            ) {
+              return
+            }
+            e.preventDefault()
+            shortcut.action()
+            return
+          }
+
           // Skip navigation category shortcuts when command palette is open
           if (isCommandPaletteOpen && shortcut.category === 'navigation') {
             continue
@@ -565,7 +577,8 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
           const isCmdQ = shortcut.key.toLowerCase() === 'q' &&
                          (shortcut.modifiers?.includes('meta') || shortcut.modifiers?.includes('ctrl'))
           const isAltNumber = /^[0-9]$/.test(shortcut.key) && shortcut.modifiers?.includes('alt')
-          const allowInInput = shortcut.key === '?' || shortcut.key === 'F12' || shortcut.key === 'Escape' || isAltArrow || isAltNumber || isCmdK || isCmdU || isCmdF || isCmdG || isCmdShiftL || isCmdQ
+          const isTogglePin = shortcut.description === 'shortcuts.togglePin'
+          const allowInInput = isTogglePin || shortcut.key === '?' || shortcut.key === 'F12' || shortcut.key === 'Escape' || isAltArrow || isAltNumber || isCmdK || isCmdU || isCmdF || isCmdG || isCmdShiftL || isCmdQ
 
           if (!isInputField || allowInInput) {
             e.preventDefault()
@@ -598,12 +611,10 @@ function getPlatform(): 'mac' | 'windows' | 'linux' {
  * Mac: ⌘ ⇧ ? (with spaces between symbols)
  * Windows/Linux: Ctrl+Shift+?
  */
-export function formatShortcutKey(shortcut: Pick<ShortcutDefinition, 'key' | 'modifiers'>): string {
-  const platform = getPlatform()
-  const isMac = platform === 'mac'
-  const parts: string[] = []
-
+export function formatShortcutKey(shortcut: Pick<ShortcutDefinition, 'key' | 'modifiers' | 'displayKey' | 'exactModifiers'>): string {
   const modifiers = shortcut.modifiers || []
+  const isMac = shortcut.exactModifiers ? modifiers.includes('meta') : getPlatform() === 'mac'
+  const parts: string[] = []
 
   // On Mac, use symbols; on Windows/Linux, use text
   if (modifiers.includes('ctrl') || modifiers.includes('meta')) {
@@ -617,25 +628,27 @@ export function formatShortcutKey(shortcut: Pick<ShortcutDefinition, 'key' | 'mo
   }
 
   // Format special keys
-  let keyDisplay = shortcut.key
+  let keyDisplay = shortcut.displayKey ?? shortcut.key
   const keyLower = shortcut.key.toLowerCase()
 
-  switch (keyLower) {
-    case 'arrowup': keyDisplay = '↑'; break
-    case 'arrowdown': keyDisplay = '↓'; break
-    case 'arrowleft': keyDisplay = '←'; break
-    case 'arrowright': keyDisplay = '→'; break
-    case 'escape': keyDisplay = 'Esc'; break
-    case 'enter': keyDisplay = isMac ? '↵' : 'Enter'; break
-    case ' ': keyDisplay = 'Space'; break
-    case 'backspace': keyDisplay = isMac ? '⌫' : 'Backspace'; break
-    case 'delete': keyDisplay = isMac ? '⌦' : 'Delete'; break
-    case 'tab': keyDisplay = isMac ? '⇥' : 'Tab'; break
-    // Function keys stay as-is
-    default:
-      if (keyLower.startsWith('f') && !isNaN(parseInt(keyLower.slice(1)))) {
-        keyDisplay = shortcut.key.toUpperCase()
-      }
+  if (!shortcut.displayKey) {
+    switch (keyLower) {
+      case 'arrowup': keyDisplay = '↑'; break
+      case 'arrowdown': keyDisplay = '↓'; break
+      case 'arrowleft': keyDisplay = '←'; break
+      case 'arrowright': keyDisplay = '→'; break
+      case 'escape': keyDisplay = 'Esc'; break
+      case 'enter': keyDisplay = isMac ? '↵' : 'Enter'; break
+      case ' ': keyDisplay = 'Space'; break
+      case 'backspace': keyDisplay = isMac ? '⌫' : 'Backspace'; break
+      case 'delete': keyDisplay = isMac ? '⌦' : 'Delete'; break
+      case 'tab': keyDisplay = isMac ? '⇥' : 'Tab'; break
+      // Function keys stay as-is
+      default:
+        if (keyLower.startsWith('f') && !isNaN(parseInt(keyLower.slice(1)))) {
+          keyDisplay = shortcut.key.toUpperCase()
+        }
+    }
   }
 
   parts.push(keyDisplay)

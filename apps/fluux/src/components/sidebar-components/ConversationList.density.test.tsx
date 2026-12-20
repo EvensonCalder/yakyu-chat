@@ -53,6 +53,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
 }))
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useConnectionStore: (selector: (state: typeof mockConnection) => unknown) => selector(mockConnection),
   useChatStore: (selector: (s: {
     conversations: Map<string, Conversation>

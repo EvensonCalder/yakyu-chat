@@ -2,7 +2,7 @@
 // @hash sha256:b03260f8bde7f2cf
 // @ref default sdk.hooks.shared.can_read_account_cache sha256:b7dbc0db2fb5db24
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.utils.room_message_snapshots sha256:3b3b6cbebc2e9799
 // Reconcile an ordered list of room message snapshots (such as search or saved items) against live roomStore updates and account-scoped IndexedDB cache. Preserves account-scope isolation and avoids unnecessary state churn when consumer arrays are re-allocated with identical elements.
 

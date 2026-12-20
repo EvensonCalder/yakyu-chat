@@ -1,7 +1,7 @@
 // @scope.file app.components.chat_layout
 // @ref default app.components.toast_container sha256:e66cb89544bff10f
 // @ref default app.hooks.use_window_visibility sha256:dd7dfb344cb9659b
-// @hash sha256:590e64380ba07af9
+// @hash sha256:5bbe591c097dcf34
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506
@@ -12,7 +12,8 @@
 // @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
 // @ref default app.hooks.use_events_sound_notification sha256:02397c86eb714224
 // @ref default app.hooks.use_ios_pane_navigation sha256:75051265fd0a0fcf
-// @ref default app.hooks.use_keyboard_shortcuts sha256:9fb31aab41ae8e8d
+// @ref default app.hooks.use_keyboard_shortcuts sha256:a3f050a347e26557
+// @ref default app.hooks.use_pinned_conversations sha256:ee5bfd29851a5d14
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.use_notification_badge sha256:9948990a17870d98
 // @ref default app.hooks.use_push_sender_names sha256:db4f3a1740b126a8
@@ -22,7 +23,7 @@
 // @ref default app.hooks.use_sdkerror_toasts sha256:a5aa209e7e14a2d8
 // @ref default app.hooks.use_service_worker_navigation sha256:acda4432cfb84f13
 // @ref default app.hooks.use_sound_notification sha256:8442c855ad5b900d
-// @ref default app.hooks.use_web_push sha256:e1826164566a8479
+// @ref default app.hooks.use_web_push sha256:b65a2698b20e9074
 // @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.scroll_debug sha256:8d9edf1254ebc00f
@@ -30,13 +31,13 @@
 // @ref default app.utils.startup_recovery sha256:be915127bb597260
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
-// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.hooks.use_chat_actions sha256:5005efa911f468a7
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.hooks.use_roster_actions sha256:71b57e2fb8443386
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Own the authenticated multi-pane application shell, routing sidebar views, lazy-loaded secondary panels, modal hosting, keyboard focus zones, and isolated GlobalEffects so high-frequency notification hooks never cascade re-renders.
 
 import { ShareInbox } from './ShareInbox'
@@ -49,6 +50,7 @@ import { Sidebar, type SidebarView } from './Sidebar'
 import { ChatView } from './ChatView'
 import { RoomView } from './RoomView'
 import { ConfirmDialog } from './ConfirmDialog'
+import { ChangelogModal } from './ChangelogModal'
 import { canResumeDraftRequest, type DraftResumeTarget, type RegisterDraftResume } from '@/hooks/useDraftResumeTarget'
 import { MemberList } from './MemberList'
 
@@ -97,6 +99,7 @@ import { reportStartupShell } from '@/utils/startupRecovery'
 import { useEasterEggNotifications } from '@/hooks/useEasterEggNotifications'
 import { useFocusZones, useViewNavigation, useIsSmallScreen, isMobileWeb, isSmallScreen, useWindowVisibility, useRouteSync, useDayBoundaryWatcher, type FocusZoneRefs } from '@/hooks'
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts'
+import { toggleConversationPin } from '@/hooks/usePinnedConversations'
 import { resolveEncryptionSubPage } from './settings-components/encryptionPages'
 import { useIosPaneNavigation } from '@/hooks/useIosPaneNavigation'
 import { useDeepLink } from '@/hooks/useDeepLink'
@@ -247,11 +250,13 @@ function ModalHost({
   onAddContact: () => void
   onStartConversation: (jid: string) => void
 }) {
+  const showChangelog = useModalStore((s) => s.changelog)
   const showShortcutHelp = useModalStore((s) => s.shortcutHelp)
   const showCommandPalette = useModalStore((s) => s.commandPalette)
   const modalClose = useModalStore((s) => s.close)
   return (
     <>
+      {showChangelog && <ChangelogModal onClose={() => modalClose('changelog')} />}
       {showShortcutHelp && (
         <ShortcutHelp shortcuts={shortcuts} onClose={() => modalClose('shortcutHelp')} />
       )}
@@ -473,8 +478,8 @@ function ChatLayoutContent() {
     account: accountRef,
   }
 
-  // Enable Tab cycling between focus zones
-  useFocusZones(focusZoneRefs)
+  // Settings has its own controls in the normal tab order, not chat focus zones.
+  useFocusZones(focusZoneRefs, sidebarView !== 'settings')
 
   // Ref for find-on-page handle in the active ChatView/RoomView
   const findOnPageRef = useRef<import('@/hooks/useFindOnPage').FindOnPageHandle | null>(null)
@@ -862,6 +867,12 @@ function ChatLayoutContent() {
   // backgrounded conversation read while Settings or a stranger-request preview
   // is what's actually displayed.
   const isConversationViewDisplayed = sidebarView !== 'settings' && !previewJid
+  // Alt+P pins or unpins the conversation on screen: the room, else the chat, when a conversation view is displayed.
+  const togglePinOfDisplayedConversation = () => {
+    if (!isConversationViewDisplayed) return
+    if (activeRoomJid) toggleConversationPin(activeRoomJid, 'room', stores.pinned)
+    else if (activeConversationId) toggleConversationPin(activeConversationId, 'chat', stores.pinned)
+  }
   const onConversationEscape = useCallback((): boolean => {
     if (!isConversationViewDisplayed) return false
     if (activeRoomJid) {
@@ -877,8 +888,55 @@ function ChatLayoutContent() {
     return true
   }, [isConversationViewDisplayed, activeRoomJid, activeConversationId, markRoomRead, markChatRead])
 
+  // Note: We intentionally don't disconnect on window close/hide.
+  // On desktop (Tauri), clicking close hides the window but keeps the app running.
+  // The XMPP connection stays active in the background for notifications.
+  // Disconnect only happens via explicit user action (menu) or app quit.
+
+  const handleChatBack = () => {
+    hasAutoSelectedRef.current = true
+    void activateConversation(null)
+    navigateToMessages(undefined, { replace: true })
+  }
+
+  const handleRoomBack = () => {
+    hasAutoSelectedRoomRef.current = true
+    void activateRoom(null)
+    navigateToRooms(undefined, { replace: true })
+  }
+
+  const focusListAfterClose = useRef<'messages' | 'rooms' | null>(null)
+  const closeConversation = () => {
+    if (previewJid || (sidebarView !== 'messages' && sidebarView !== 'rooms')) return
+    if (document.activeElement?.closest('[data-xmpp-console]')) return
+    const pane = mobileMainRef.current
+    if (pane?.querySelector('[data-block-conversation-close]')) return
+
+    const selected = sidebarView === 'messages'
+      ? activeConversationId || chatActivationPending || activeJid
+      : activeRoomJid || roomActivationPending || activeJid
+    if (!selected) return
+
+    if (pane?.contains(document.activeElement)) focusListAfterClose.current = sidebarView
+    if (sidebarView === 'messages') handleChatBack()
+    else handleRoomBack()
+  }
+
+  useLayoutEffect(() => {
+    const view = focusListAfterClose.current
+    if (!view) return
+    if (view === sidebarView && (hasActiveContent || activeJid)) return
+    focusListAfterClose.current = null
+    // In a narrow window the list is hidden until the detail unmounts.
+    if (view === sidebarView && document.activeElement === document.body) {
+      sidebarListRef.current?.focus({ preventScroll: true })
+    }
+  }, [sidebarView, hasActiveContent, activeJid])
+
   const shortcuts = useKeyboardShortcuts({
     onToggleShortcutHelp: toggleShortcutHelp,
+    onTogglePin: togglePinOfDisplayedConversation,
+    onCloseConversation: closeConversation,
     onToggleConsole: toggleConsole,
     onOpenSettings: () => handleSidebarViewChange('settings'),
     onQuitApp: handleQuitApp,
@@ -887,8 +945,8 @@ function ChatLayoutContent() {
     onOpenPresenceMenu: handleTogglePresenceMenu,
     sidebarView,
     onSidebarViewChange: handleSidebarViewChange,
-    navigateToMessages,
-    navigateToRooms,
+    // Explicit keyboard opens leave unread messages and Admin history intact.
+    onOpenConversation: (view, jid) => navigateToView(view, jid, { preserveUnread: true }),
     onFindOnPage: () => {
       const handle = findOnPageRef.current
       if (handle?.isOpen) {
@@ -910,23 +968,6 @@ function ChatLayoutContent() {
       onConversationEscape,
     },
   })
-
-  // Note: We intentionally don't disconnect on window close/hide.
-  // On desktop (Tauri), clicking close hides the window but keeps the app running.
-  // The XMPP connection stays active in the background for notifications.
-  // Disconnect only happens via explicit user action (menu) or app quit.
-
-  const handleChatBack = () => {
-    hasAutoSelectedRef.current = true
-    void activateConversation(null)
-    navigateToMessages(undefined, { replace: true })
-  }
-
-  const handleRoomBack = () => {
-    hasAutoSelectedRoomRef.current = true
-    void activateRoom(null)
-    navigateToRooms(undefined, { replace: true })
-  }
 
   // Identity of what the main pane shows: a crash there clears once the user moves elsewhere.
   const mainViewKey = [
@@ -1232,7 +1273,7 @@ function ChatLayoutContent() {
       <AppBar />
 
       {/* Main content area */}
-      <div className={`chrome-frame flex flex-1 min-h-0 ${previewBack ? 'relative overflow-hidden' : ''}`}>
+      <div className={`chrome-frame flex flex-1 min-h-0 overflow-hidden ${previewBack ? 'relative' : ''}`}>
         {/* Left Sidebar - Conversations */}
         {/* Hidden on mobile when conversation or room is active, full width on mobile */}
         <div className={`${previewBack ? 'absolute inset-0 flex w-full' : adminHasMainContent ? 'flex w-auto' : hasActiveContent ? 'hidden md:flex w-full' : 'flex w-full'} md:w-auto`} inert={previewBack || undefined} aria-hidden={previewBack || undefined} data-testid="sidebar-pane">

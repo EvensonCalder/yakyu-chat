@@ -4,7 +4,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.admin sha256:8ef1b2ec33a8045e
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Expose reactive XEP-0050 server administration state, multi-step ad-hoc command sessions, user/room pagination, and queued last-activity lookups. Guards async admin fetches with request-scope tokens so stale responses from prior accounts or vhosts are discarded.
 
 import { useCallback, useMemo, useRef } from 'react'

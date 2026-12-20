@@ -1,6 +1,6 @@
 // @scope.file app.components.sidebar_components.account_switcher
 // @hash sha256:949649286d3b9d39
-// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
+// @ref default app.hooks.use_close_on_escape sha256:dfdae32e2a1c1ef1
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Render the multi-account switcher trigger and keyboard-navigable popover inside the account footer, showing per-account presence and unread badges while coordinating focus restoration, Escape dismissal, and hover-tooltip suspension.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'

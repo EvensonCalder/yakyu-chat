@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_draft_resume_target
 // @hash sha256:33d1063977d615ae
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Registers an active edit or whisper buffer as a resumable draft target and validates confirmation requests (canResumeDraftRequest) before restoring an ordinary draft.
 // Ties requests to account, conversation/room membership, and buffer object identity so stale confirmations never overwrite another buffer.
 import { useLayoutEffect, useRef } from 'react'

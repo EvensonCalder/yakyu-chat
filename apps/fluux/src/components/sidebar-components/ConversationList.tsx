@@ -1,10 +1,12 @@
 // @scope.file app.components.sidebar_components.conversation_list
-// @hash sha256:5b6699443e372045
+// @hash sha256:42e045415d97f28e
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
-// @ref default app.components.sidebar_components.sidebar_list_menu sha256:78ceea605bf95a2f
+// @ref default app.components.sidebar_components.sidebar_list_menu sha256:468720bd8e0dc95c
+// @ref default app.components.sidebar_components.sidebar_pin_marker sha256:0054edb0c1275797
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
 // @ref default app.hooks.use_conversation_file_drop sha256:e4e3d1626a580bd4
 // @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.hooks.use_pinned_conversations sha256:ee5bfd29851a5d14
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
@@ -12,12 +14,14 @@
 // @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.room_counts sha256:54edbe678ea12bda
+// @ref default app.utils.sidebar_pin_order sha256:602eb60e64170555
 // @ref default sdk.core.e2ee.decryption_activity sha256:01741dc0078e86f6
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
 // Render the active and archived direct-message sidebar lists with keyboard navigation, file-drop routing, context menus, and per-row store subscriptions so message, unread, decryption, or presence churn only re-renders the affected memoized row.
-import React, { useState, useRef, useLayoutEffect, memo, useSyncExternalStore } from 'react'
+import React, { useState, useRef, useLayoutEffect, useMemo, memo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useListKeyboardNav, useRouteSync } from '@/hooks'
@@ -29,11 +33,12 @@ import {
   isPreviewableMessage,
   type Conversation,
 } from '@fluux/sdk'
+import { getBareJid } from '@fluux/sdk/core'
 import { useWebKeyLocked } from '@/hooks/useWebKeyLocked'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 import { conversationDecryptionKey, formatLocalizedPreview } from '@/utils/messagePreviewText'
 import { shouldReplaceOnSelect } from '@/utils/navigationHistory'
-import { useChatStore, useConnectionStore, useRosterStore, useRoomStore } from '@fluux/sdk/react'
+import { useChatStore, useConnectionStore, usePinnedStore, useRosterStore, useRoomStore } from '@fluux/sdk/react'
 import { Avatar, TypingIndicator } from '../Avatar'
 import { SelfChatAvatar, useIsSelfChat } from '../SelfChatPresence'
 import { RoomAvatar } from '../RoomAvatar'
@@ -46,7 +51,10 @@ import { getObservableContactPresence } from '@/utils/presence'
 import { AvatarUnreadBadge } from './AvatarUnreadBadge'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useConversationFileDrop } from '@/hooks/useConversationFileDrop'
-import { Trash2, Archive, ArchiveRestore, MessageCircle, Loader2 } from 'lucide-react'
+import { Trash2, Archive, ArchiveRestore, MessageCircle, Loader2, Pin, PinOff } from 'lucide-react'
+import { usePinAction } from '@/hooks/usePinnedConversations'
+import { messageSidebarOrder } from '@/utils/sidebarPinOrder'
+import { SidebarPinMarker } from './SidebarPinMarker'
 import { ListEmpty } from '../ui/ListEmpty'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { MessageRequestsBanner } from './MessageRequestsBanner'
@@ -73,7 +81,10 @@ export function ConversationList() {
   // list on reorder / membership change, NOT on per-conversation metadata churn
   // (unread, last message) or presence churn — each ConversationItem subscribes to
   // its OWN conversation / contact / room by id. (Mirrors RoomsList.)
-  const conversationIds = useChatStore(useShallow((s) => s.conversationSidebarIds()))
+  const eligibleIds = useChatStore(useShallow((s) => s.conversationSidebarIds()))
+  const pins = usePinnedStore(useShallow((s) => s.pins.filter((pin) => pin.kind === 'chat')))
+  const conversationIds = useMemo(() => messageSidebarOrder(eligibleIds, pins), [eligibleIds, pins])
+  const pinnedJids = useMemo(() => new Set(pins.map((pin) => pin.jid)), [pins])
   const activeConversationId = useChatStore((s) => s.activeConversationId)
   const deleteConversation = useChatStore((s) => s.deleteConversation)
   const archiveConversation = useChatStore((s) => s.archiveConversation)
@@ -100,9 +111,8 @@ export function ConversationList() {
   const handleFileDrop = useConversationFileDrop(handleConversationClick)
 
   // Keyboard navigation
-  // Alt+Arrow navigation is owned by the global handler in useKeyboardShortcuts
-  // (goToPreviousItem / goToNextItem). The list reacts via `activeItemId` so the
-  // active conversation is scrolled into view regardless of where focus lives.
+  // The global shortcut activates a conversation. The list follows it and moves
+  // row focus only if the list already owns focus.
   const { selectedIndex, isKeyboardNav, getItemProps, getItemAttribute, getContainerProps } = useListKeyboardNav<string>({
     items: conversationIds,
     onSelect: (id) => handleConversationClick(id),
@@ -112,6 +122,7 @@ export function ConversationList() {
     zoneRef,
     enableBounce: true,
     activeItemId: activeConversationId,
+    focusRows: true,
   })
 
   return (
@@ -125,6 +136,7 @@ export function ConversationList() {
             <ConversationItem
               key={id}
               conversationId={id}
+              pinned={pinnedJids.has(getBareJid(id))}
               isActive={id === activeConversationId}
               isSelected={index === selectedIndex}
               isKeyboardNav={isKeyboardNav}
@@ -152,6 +164,8 @@ export function ArchiveList() {
   const { chat: chatStore, room: roomStore } = useSDKStores()
   const { t } = useTranslation()
   const archivedIds = useChatStore(useShallow((s) => s.archivedConversationSidebarIds()))
+  const pins = usePinnedStore(useShallow((s) => s.pins.filter((pin) => pin.kind === 'chat')))
+  const pinnedJids = useMemo(() => new Set(pins.map((pin) => pin.jid)), [pins])
   const activeConversationId = useChatStore((s) => s.activeConversationId)
   const deleteConversation = useChatStore((s) => s.deleteConversation)
   const unarchiveConversation = useChatStore((s) => s.unarchiveConversation)
@@ -186,6 +200,7 @@ export function ArchiveList() {
     zoneRef,
     enableBounce: true,
     activeItemId: activeConversationId,
+    focusRows: true,
   })
 
   if (archivedIds.length === 0) {
@@ -199,6 +214,7 @@ export function ArchiveList() {
           <ConversationItem
             key={id}
             conversationId={id}
+            pinned={pinnedJids.has(getBareJid(id))}
             isActive={id === activeConversationId}
             isSelected={index === selectedIndex}
             isKeyboardNav={isKeyboardNav}
@@ -225,6 +241,7 @@ export function ArchiveList() {
 
 interface ConversationItemProps {
   conversationId: string
+  pinned?: boolean
   isActive: boolean
   isSelected?: boolean
   isKeyboardNav?: boolean
@@ -239,6 +256,7 @@ interface ConversationItemProps {
 
 export const ConversationItem = memo(function ConversationItem({
   conversationId,
+  pinned,
   isActive,
   isSelected,
   isKeyboardNav,
@@ -351,6 +369,7 @@ export const ConversationItem = memo(function ConversationItem({
       <div
         {...rest}
         {...menuProps}
+        tabIndex={-1}
         onClick={handleClick}
         onDragEnter={handleDragEnter}
         onDragOver={handleDragOver}
@@ -402,6 +421,7 @@ export const ConversationItem = memo(function ConversationItem({
                 ({formatRoomMemberCount(memberCounts)})
               </span>
             )}
+            {pinned && <SidebarPinMarker />}
           </div>
           <div className="flex items-center justify-end gap-2">
             <div className="flex-1 min-w-0">
@@ -449,9 +469,18 @@ function ConversationContextMenu({
   onDelete,
 }: ConversationContextMenuProps) {
   const { t } = useTranslation()
+  const { pinned: pinnedStore } = useSDKStores()
   const { targetItem, close } = useSidebarListMenu<Conversation>()
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null)
+  const pin = usePinAction(targetItem?.id ?? '', 'chat')
+  const pinButton = pin && (
+    <MenuButton
+      onClick={() => { close(); pin.toggle() }}
+      icon={pin.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+      label={pin.label}
+    />
+  )
 
   const handleArchive = () => {
     if (targetItem) {
@@ -479,6 +508,8 @@ function ConversationContextMenu({
     if (deleteTargetId) {
       setShowDeleteConfirm(false)
       onDelete(deleteTargetId)
+      // A deleted chat leaves no pin behind.
+      pinnedStore?.getState().unpin(deleteTargetId)
       setDeleteTargetId(null)
     }
   }
@@ -488,6 +519,7 @@ function ConversationContextMenu({
       <SidebarListMenuPortal>
         {isArchived ? (
           <>
+            {pinButton}
             <MenuButton
               onClick={handleUnarchive}
               icon={<ArchiveRestore className="size-4" />}
@@ -502,6 +534,7 @@ function ConversationContextMenu({
           </>
         ) : (
           <>
+            {pinButton}
             <MenuButton
               onClick={handleArchive}
               icon={<Archive className="size-4" />}

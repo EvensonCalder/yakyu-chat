@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.pub_sub
-// @hash sha256:d371146a60b40394
+// @hash sha256:37768e77588f6f30
 // @ref default sdk.core.bookmark_item sha256:758c5e1f64d8aa1f
 // @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -7,6 +7,7 @@
 // @ref default sdk.core.modules.mds sha256:c682b3e685a69aaf
 // @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
 // @ref default sdk.core.modules.saved_messages sha256:585dcc6490108fa1
+// @ref default sdk.core.modules.pinned_conversations sha256:e8ea7eb3ed350513
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements XEP-0060 PubSub and XEP-0163 PEP event dispatching alongside generic `publish`, `retract`, `deleteNode`, `query`, and `subscribe` APIs used by native features and E2EE plugins. Claims PEP event messages via `PUBSUB_CLAIMS` ahead of `Chat` and normalizes synthetic vCard avatar updates through `handlePubSubEvent`.
@@ -34,10 +35,11 @@ import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'
 import { BaseModule } from './BaseModule'
 import { getBareJid } from '../jid'
-import { NS_PUBSUB, NS_NICK, NS_OPENPGP_PUBLIC_KEYS, NS_BOOKMARKS, NS_MDS, NS_CONVERSATIONS, NS_SAVED_MESSAGES } from '../namespaces'
+import { NS_PUBSUB, NS_NICK, NS_OPENPGP_PUBLIC_KEYS, NS_BOOKMARKS, NS_MDS, NS_CONVERSATIONS, NS_SAVED_MESSAGES, NS_PINNED_CONVERSATIONS } from '../namespaces'
 import { parseMdsItems } from './Mds'
 import { parseConversationsItem } from './ConversationSync'
 import { parseSavedItems } from './SavedMessages'
+import { parsePinnedItem } from './PinnedConversations'
 import { generateUUID } from '../../utils/uuid'
 import { dataToElement, elementToData } from '../e2ee/stanzaAdapter'
 import type { PEPItem, Subscription, XMLElementData } from '../e2ee'
@@ -171,6 +173,11 @@ export class PubSub extends BaseModule {
     // Fluux saved messages: another of our own clients saved or removed one.
     if (node === NS_SAVED_MESSAGES) {
       this.handleSavedMessagesUpdate(bareFrom, items)
+    }
+
+    // Fluux pinned conversations: another of our own clients changed the list.
+    if (node === NS_PINNED_CONVERSATIONS) {
+      this.handlePinnedUpdate(bareFrom, items)
     }
 
     // Dispatch to any user-registered subscribers for (bareFrom, node).
@@ -428,6 +435,14 @@ export class PubSub extends BaseModule {
     const { upserts, removedIds } = parseSavedItems(items, ownBareJid)
     if (upserts.length === 0 && removedIds.length === 0) return
     this.deps.emitSDK('saved:synced', { upserts, removedIds })
+  }
+
+  /** Pinned conversations: the notification carries the whole list (our own node only). */
+  private handlePinnedUpdate(bareFrom: string, items: Element): void {
+    const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
+    if (!ownBareJid || bareFrom !== ownBareJid) return
+    const pins = parsePinnedItem(items.getChild('item'))
+    if (pins) this.deps.emitSDK('pinned:synced', { pins })
   }
 
   private dispatchToSubscribers(bareFrom: string, node: string, items: Element): void {

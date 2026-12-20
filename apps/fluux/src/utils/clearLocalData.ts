@@ -1,5 +1,5 @@
 // @scope.file app.utils.clear_local_data
-// @hash sha256:bbf8e8e49309b6a9
+// @hash sha256:894969bc7dcc096c
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
@@ -16,9 +16,10 @@
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
+// @ref default sdk.stores.pinned_store sha256:7d10fe7885571bb7
 // @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
 // @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
@@ -40,6 +41,7 @@ import {
   blockingStore,
   buildScopedStorageKey,
   clearSavedLocalData,
+  clearPinnedLocalData,
   clearRoomReadMarkersLocalData,
   getBareJid,
   deleteFastToken,
@@ -171,7 +173,7 @@ interface ClearLocalDataOptions {
 }
 
 // @scope app.accounts.erasure
-// @hash sha256:2ab04a98406d5bf6
+// @hash sha256:fd61239b59f7002a
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.openpgp.passkeys sha256:4c662008c8874073 : Revoke the erased account's browser enrollment.
 // @ref default app.components.conversation.message_height_cache sha256:df49f7d9e543c5fe
@@ -185,11 +187,12 @@ interface ClearLocalDataOptions {
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // @ref default sdk.stores.chat_store sha256:a03a35ed56162615
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:b669e8816a5b102c
+// @ref default sdk.stores.room_store sha256:441e3f8e99a9330a
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
+// @ref default sdk.stores.pinned_store sha256:7d10fe7885571bb7
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default ui.static_image_frame sha256:702ab599a55d08df
@@ -209,6 +212,7 @@ export async function clearAccountLocalData(jid: string): Promise<void> {
   clearRoomStoreLocalData(bareJid)
   clearIgnoreStoreLocalData(bareJid)
   clearSavedLocalData(bareJid, false)
+  clearPinnedLocalData(bareJid, false)
   clearNotifiedEventMemory(bareJid)
   clearAttachmentDrafts(bareJid)
   clearE2EELocalStorage(bareJid)
@@ -270,6 +274,7 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
     ignoreStore.getState().reset()
     // Saved messages and their unsent queue are message text kept on this device too.
     clearSavedLocalData(scopedJid, allAccounts)
+    clearPinnedLocalData(scopedJid, allAccounts)
     if (await clearRoomReadMarkersLocalData(scopedJid, allAccounts) === false) {
       console.warn('[Fluux] Room read-position data removal could not be coordinated')
     }

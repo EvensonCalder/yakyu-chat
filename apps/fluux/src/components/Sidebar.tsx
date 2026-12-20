@@ -1,5 +1,5 @@
 // @scope.file app.components.sidebar
-// @hash sha256:f03af78b47bebeeb
+// @hash sha256:f6c770d184181157
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.accounts.registry sha256:831725c41894777d
 // @ref default app.accounts.use_account_switcher sha256:de604d324a90b5ee
@@ -7,10 +7,10 @@
 // @ref default app.stores.app_update_store sha256:d3bfd8c88dc14aef
 // @ref default app.utils.perform_logout sha256:1c6c30fe2fb7241c
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Primary navigation shell combining the icon rail, resizable desktop and hinge-aware sidebar list views, account switcher menu, and sidebar-owned modals (new message, quick chat, add contact, room creation/browse/join). Uses targeted per-slice store selectors and RegionErrorBoundary isolation to prevent post-connection render storms and contain list failures.
 import React, { useState, useRef, useEffect, useCallback, type RefObject } from 'react'
 import { RegionErrorBoundary } from './RegionErrorBoundary'
@@ -258,13 +258,13 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
   return (
     <aside
       ref={sidebarRef}
-      className={`relative bg-fluux-sidebar chrome-sidebar flex select-none flex-shrink-0${hingeColumns ? ' hinge-aside' : ''}`}
+      className={`relative bg-fluux-sidebar chrome-sidebar flex min-h-0 overflow-hidden select-none flex-shrink-0${hingeColumns ? ' hinge-aside' : ''}`}
       style={{ width: hingeColumns ? undefined : isDesktop ? sidebarWidth : mobileRailOnly ? 'auto' : '100%' }}
     >
       {/* Icon Rail — top clearance is now provided by the desktop AppBar
           (which hosts the macOS traffic lights), so the rail just needs a small
           top padding rather than the old traffic-light gap. */}
-      <div className="icon-rail flex flex-col items-center pt-3 pb-safe-3 gap-2">
+      <div className="icon-rail flex flex-col items-center min-h-0 overflow-y-auto overflow-x-hidden pt-3 pb-safe-3 gap-2">
         {/* Yakyu Chat logo - enable with VITE_SHOW_LOGO=true */}
         {import.meta.env.VITE_SHOW_LOGO === 'true' && (
           <img
@@ -310,7 +310,7 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
           pathPrefix="/saved"
           onNavigate={onViewChange}
         />
-        <div className="flex-1" />
+        <div className="flex-1 min-h-0" />
         {/* Update available — user-triggered (web reload / desktop update modal) */}
         {updateAvailable && (
           <IconRailButton
@@ -353,7 +353,7 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
       </div>
 
       {/* Main Content */}
-      <div className={`${mobileRailOnly ? 'hidden md:flex' : 'flex'} flex-1 flex-col min-w-0`}>
+      <div className={`${mobileRailOnly ? 'hidden md:flex' : 'flex'} flex-1 flex-col min-w-0 min-h-0`}>
         {/* Header - with drag region for window movement */}
         <div data-testid="sidebar-header" className="fluux-pane-header px-4 flex items-center" {...dragRegionProps}>
           <div className="flex-1 min-w-0 type-pane-title text-fluux-text">
@@ -441,6 +441,7 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
             accountSwitcher={accountSwitcher}
             rememberAccount={accountView?.runtime.account?.remember}
             onOpenProfile={() => navigateToSettings('profile')}
+            onOpenAbout={() => navigateToSettings('about')}
             onLogout={(shouldCleanLocalData) =>
               accountView
                 ? accountView.registry.logout(accountView.runtime, shouldCleanLocalData)

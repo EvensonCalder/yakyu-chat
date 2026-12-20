@@ -64,10 +64,38 @@
         "expired": "O certificado do servidor expirou. Contacte o administrador do servidor. Se o endereço estiver errado, edite o campo do servidor abaixo.",
         "nameMismatch": "O certificado do servidor foi emitido para um nome de anfitrião diferente. Verifique o endereço do servidor abaixo ou contacte o administrador do servidor.",
         "untrusted": "O certificado do servidor é auto-assinado ou emitido por uma autoridade desconhecida, pelo que não é de confiança. Verifique o endereço do servidor ou contacte o administrador do servidor.",
-        "generic": "Não foi possível verificar o certificado de segurança do servidor. Verifique o endereço do servidor abaixo ou contacte o administrador do servidor."
+        "generic": "Não foi possível verificar o certificado de segurança do servidor. Verifique o endereço do servidor abaixo ou contacte o administrador do servidor.",
+        "retryLeaf": "O servidor não apresentou o certificado que acabou de verificar. Volte a ligar-se para verificar o certificado atual.",
+        "changed": "Não foi possível verificar o certificado de segurança do servidor. Verifique o endereço do servidor abaixo ou contacte o administrador do servidor."
       }
     },
-    "advancedMode": "Modo avançado"
+    "advancedMode": "Modo avançado",
+    "certificate": {
+      "keyChangedTitle": "A chave do servidor mudou",
+      "trustedKey": "Chave do servidor de confiança",
+      "forgetKey": "Esquecer chave do servidor",
+      "mobileIntro": "Compare a impressão digital SHA-256 com a que recebeu do administrador do servidor por um canal de confiança. Não copie a impressão digital apresentada aqui.",
+      "review": "Rever certificado",
+      "intro": "Compare a impressão digital da chave com a fornecida pelo administrador do servidor.",
+      "account": "Conta",
+      "domain": "Servidor",
+      "address": "Endereço",
+      "validity": "Válido de {{from}} a {{to}}",
+      "fingerprint": "Impressão digital da chave do servidor (SHA-256)",
+      "paste": "Impressão digital do administrador do servidor (opcional)",
+      "risk": "Sem essa comparação, alguém que intercepte a ligação pode apresentar outra chave.",
+      "mismatch": "A impressão digital não corresponde.",
+      "trust": "Confiar e tentar novamente",
+      "cancel": "Cancelar",
+      "changedTitle": "Certificado alterado",
+      "trusted": "Certificado em que confiou",
+      "sent": "Certificado enviado pelo servidor",
+      "forget": "Esquecer certificado",
+      "forgotten": "O próximo início de sessão usará as verificações de certificado habituais.",
+      "notReviewable": "Este certificado expirou ou foi emitido para outro nome, pelo que não é de confiança.",
+      "failed": "Não foi possível concluir este passo: {{error}}"
+    },
+    "browserTlsHint": "O seu navegador controla o TLS das ligações WebSocket seguras (wss://). O Yakyu Chat não pode definir um mínimo aqui."
   },
   "sidebar": {
     "updateAvailable": "Atualização disponível",
@@ -969,7 +997,9 @@
       "deleteConfirmTitle": "Eliminar {{count}} mensagens?",
       "deleteConfirmBody": "Isto irá retratar as mensagens selecionadas para todos os participantes na conversa.",
       "deletePartialFailed": "Não foi possível eliminar {{count}} mensagens"
-    }
+    },
+    "originalMessageNotFound": "Mensagem original não encontrada",
+    "fileTypeText": "Ficheiro de texto"
   },
   "dates": {
     "today": "Hoje",
@@ -1022,7 +1052,8 @@
       "storage": "Mídia em cache neste dispositivo e o espaço que ela ocupa.",
       "updates": "Mantenha o Yakyu Chat atualizado.",
       "mcp": "Configurações da ponte local do Claude.",
-      "advanced": "Ferramentas de desenvolvedor e diagnóstico."
+      "advanced": "Ferramentas de desenvolvedor e diagnóstico.",
+      "about": "Versão, informações da compilação e ligações de ajuda."
     },
     "groups": {
       "general": "Geral",
@@ -1588,7 +1619,9 @@
       "enable": "Ativar o modo avançado",
       "enableDescription": "Mostra as ferramentas de ligação e diagnóstico.",
       "disableDescription": "Desative o modo avançado para ocultar esta secção.",
-      "disable": "Desativar o modo avançado"
+      "disable": "Desativar o modo avançado",
+      "consoleSettingsLocation": "Ative o modo avançado e escolha Mostrar consola aqui ou use a paleta de comandos.",
+      "minimumLocation": "O nível mínimo de ligação aparece no ecrã de início de sessão e, depois de iniciar sessão, em Conexão, em Perfil › Conta."
     },
     "systemTray": {
       "title": "Área de notificação",
@@ -1701,7 +1734,7 @@
       "version": "Versão TLS",
       "suite": "Conjunto de cifras",
       "group": "Grupo de troca de chaves",
-      "identity": "Verificação da identidade do servidor",
+      "identity": "Identidade do servidor",
       "identity_verified": "Verificada",
       "identity_bypassed": "Ignorada",
       "identity_unknown": "Indisponível",
@@ -1709,7 +1742,8 @@
       "retired-draft": "Rascunho de troca de chaves retirado; não necessariamente comprometido",
       "prohibited-rc4": "Conjunto RC4 proibido pela RFC 7465",
       "hybridNote": "O nível 3 abrange a troca de chaves, não a autenticação pós-quântica do servidor.",
-      "reportingOnly": "O nível da ligação ativa é independente do mínimo escolhido."
+      "reportingOnly": "O nível da ligação ativa é independente do mínimo escolhido.",
+      "identity_pinned": "Chave do servidor de confiança"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1723,7 +1757,10 @@
     "company": "Empresa",
     "email": "E-mail",
     "country": "País",
-    "saveFieldError": "Falha ao salvar o campo do perfil"
+    "saveFieldError": "Falha ao salvar o campo do perfil",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Certificado de confiança",
+    "trustedCertificateDescription": "Confiou neste certificado do servidor para {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "Consola XMPP",
@@ -1834,7 +1871,9 @@
     "createQuickChat": "Criar conversa rápida",
     "goTo": "Ir para...",
     "closeModalPanelBlur": "Fechar janela/painel/remover foco",
-    "quitApp": "Sair da aplicação"
+    "quitApp": "Sair da aplicação",
+    "closeConversation": "Fechar conversa",
+    "togglePin": "Fixar ou desafixar a conversa"
   },
   "upload": {
     "attachFile": "Anexar ficheiro",
@@ -2329,7 +2368,8 @@
   },
   "preview": {
     "fetchFailed": "Falha ao obter a pré-visualização",
-    "loadFailed": "Falha ao carregar a pré-visualização"
+    "loadFailed": "Falha ao carregar a pré-visualização",
+    "archive": "Arquivo"
   },
   "download": {
     "failed": "Falha na transferência"
@@ -2343,6 +2383,34 @@
     "description": "Aplica-se a esta conta neste dispositivo.",
     "invalid": "O mínimo guardado é inválido ou não é suportado",
     "failureTitle": "Mínimo de ligação não atingido",
-    "failureBody": "Não foram enviados dados de início de sessão. Tente novamente ou edite o servidor sem alterar o mínimo."
+    "failureBody": "Não foram enviados dados de início de sessão. Tente novamente ou edite o servidor sem alterar o mínimo.",
+    "level1Option": "Nível 1 ou superior — TLS 1.2+",
+    "level2Option": "Nível 2 ou superior — TLS 1.3",
+    "level3Option": "Apenas nível 3 — TLS 1.3 híbrido"
+  },
+  "tlsHelp": {
+    "liveTitle": "Sobre os níveis TLS",
+    "minimumTitle": "Sobre os níveis mínimos",
+    "rule": "Se definir um mínimo, o Yakyu Chat bloqueia o início de sessão quando a ligação não o cumpre.",
+    "scope": "Estes níveis descrevem o TLS entre o Yakyu Chat e o seu servidor, não a encriptação ponto a ponto das mensagens nem as ligações entre servidores.",
+    "requirements": "Os níveis 1–3 exigem uma identidade do servidor verificada, um conjunto de cifras aprovado e um método de troca de chaves aprovado. Uma chave de confiança para esta conta pode verificar a identidade do servidor.",
+    "requirementsMobile": "Os níveis 1–3 exigem uma identidade do servidor verificada, um conjunto de cifras aprovado e um método de troca de chaves aprovado. Uma chave de confiança para esta conta pode verificar a identidade do servidor. A ligação continua a ter de cumprir os requisitos de cifragem do nível.",
+    "level": "Nível {{level}}",
+    "level1": "TLS 1.2 com troca de chaves clássica.",
+    "level2": "TLS 1.3 com troca de chaves clássica.",
+    "level3": "TLS 1.3 com troca de chaves híbrida pós-quântica (clássica e ML-KEM).",
+    "level0": "O nível 0 avisa sobre um algoritmo obsoleto; não pode ser escolhido como mínimo.",
+    "none": "Mantém a negociação normal sem adicionar um requisito de nível TLS.",
+    "accept1": "Aceita os níveis 1, 2 e 3.",
+    "accept2": "Aceita os níveis 2 e 3.",
+    "accept3": "Aceita apenas o nível 3.",
+    "availability": "As novas opções dependem do que esta versão da aplicação pode impor, não do nível da ligação atual."
+  },
+  "pins": {
+    "pinChat": "Fixar conversa",
+    "unpinChat": "Desafixar conversa",
+    "pinRoom": "Fixar sala",
+    "unpinRoom": "Desafixar sala",
+    "pinned": "Fixado"
   }
 }

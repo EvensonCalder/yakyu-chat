@@ -1,6 +1,6 @@
 // @scope.file app.components.update_status
 // @hash sha256:c891a87c98fd247e
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Read-only header projection of the SDK's per-conversation retrieval phase (brief text swap or icon indicator with tooltip) paired with a polite live-region announcer (UpdateAnnouncement) that reports observed start/end transitions without owning SDK state or retrieval timers.
 import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'

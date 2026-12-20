@@ -1,5 +1,5 @@
 // @scope.file app.i18n.languages
-// @hash sha256:98b3034899447f84
+// @hash sha256:4a07836975de2383
 // Side-effect-free registry of shipped locale codes (`supportedLanguages`) and native display names (`languageNames`).
 // Shared across i18next, settings UI, parity tests, and service-worker message tables without booting i18next.
 
@@ -7,11 +7,10 @@
  * The locale registry, kept free of side effects so it can be imported by
  * tests and by the service-worker string table without booting i18next.
  *
- * A shipped locale has four registrations: `supportedLanguages` tells i18next
- * what to load, `languageNames` populates the Settings picker, a matching JSON
- * file supplies the app strings, and `utils/swMessages.ts` supplies notification
- * text without i18next. The i18n parity suite enforces agreement in both
- * directions, so adding a locale means updating all four.
+ * A shipped locale is registered in `supportedLanguages` and `languageNames`,
+ * with a matching app strings JSON file and notification text in `utils/swMessages.ts`.
+ * For non-English locales also generate the emoji search pack (see “Regenerating
+ * emoji picker search data” in docs/DEVELOPER.md). Parity tests enforce these registrations.
  */
 
 export const supportedLanguages = [

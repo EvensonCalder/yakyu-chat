@@ -1,6 +1,6 @@
 // @scope.file app.demo.use_demo_upload_simulation
 // @hash sha256:8795f76d994f187c
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // React hook that listens for demo:custom upload-start events to drive a simulated progress bar and emit the completed outgoing file-attachment message into DemoClient.
 
 /**

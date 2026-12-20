@@ -96,13 +96,15 @@ describe('live connection row', () => {
     expect(screen.queryByText('X25519MLKEM768 (0x11EC)')).toBeNull()
   })
 
-  it('shows absent browser algorithm fields explicitly without inferring a level', () => {
+  it('keeps the transport and browser-managed identity when all algorithms are unavailable', () => {
     state.connectionMethod = 'websocket'
     state.connectionSecurity = { status: 'unknown', route: 'websocket', identity: 'browser', version: null, group: null, suite: null, obsolete: [] }
     render(view())
     fireEvent.click(screen.getByRole('button', { name: /Encrypted · level unknown/ }))
-    expect(within(screen.getByRole('dialog')).getAllByText('Not available')).toHaveLength(3)
-    expect(screen.getByText('Managed by the browser')).toBeVisible()
-    expect(screen.queryByText(/Classical TLS/)).toBeNull()
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getAllByRole('term').map(term => term.textContent)).toEqual(['Transport', 'Server identity'])
+    expect(dialog.getByText('Browser-managed WebSocket')).toBeVisible()
+    expect(dialog.getByText('Managed by the browser')).toBeVisible()
+    expect(dialog.queryByText(/Classical TLS/)).toBeNull()
   })
 })

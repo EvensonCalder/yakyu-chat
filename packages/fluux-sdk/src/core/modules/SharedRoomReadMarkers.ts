@@ -2,7 +2,7 @@
 // @hash sha256:d0ab199972ae3ed3
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.room_read_consent_controller sha256:d4bf10280fc8f271
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // @ref default sdk.core.modules.room_read_preference sha256:d9f89d09d4dd8dd3
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Subclasses `RoomReadMarkers` to back room read-marker permission with `RoomReadConsentController` and per-room PEP preferences (`RoomReadPreference`) while preserving base room eligibility and archive-ordering invariants. Coordinates PubSub node subscriptions, cross-tab profile-clear events, and session-scoped permission refreshes.

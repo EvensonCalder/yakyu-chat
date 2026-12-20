@@ -1,6 +1,6 @@
 // @scope.file tauri.main
-// @hash sha256:aee33cce7cf7a34b
-// @ref default tauri.core_host sha256:f7651cd063d0ed03
+// @hash sha256:ffd5808dd6f4a1a2
+// @ref default tauri.core_host sha256:a7ed772665c855ea
 // @ref default tauri.credentials sha256:c3d1baad102aee0e
 // @ref default tauri.identity_migration sha256:2545745a9425b059
 // @ref default tauri.linux_deep_link sha256:ade926c1c5b6fa18
@@ -10,7 +10,7 @@
 // @ref default tauri.mcp.server sha256:b71cb541b47641cf
 // @ref default tauri.notifications.mod sha256:0d8c9ddff7829133
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp sha256:da3984a371b8a1c2
+// @ref default tauri.openpgp sha256:6cfb749dad08fb74
 // @ref default tauri.startup_recovery.lab sha256:d46f128f186e9acb
 // @ref default tauri.startup_recovery.macos sha256:d5b52529980714d8
 // @ref default tauri.tls sha256:151429214fd011fd
@@ -1861,7 +1861,12 @@ fn main() {
             core_host::yakyu_core_dispatch,
             core_host::yakyu_core_snapshot,
             core_host::yakyu_core_webview_ready,
-            core_host::yakyu_core_idle_status
+            core_host::yakyu_core_idle_status,
+            core_host::get_certificate_review,
+            core_host::trust_certificate,
+            core_host::withdraw_certificate_review,
+            core_host::get_trusted_certificate,
+            core_host::forget_trusted_certificate
         ])
         .on_page_load(move |webview, payload| {
             #[cfg(target_os = "macos")]

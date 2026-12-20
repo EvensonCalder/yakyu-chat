@@ -1,8 +1,8 @@
 // @scope.file yakyu_xmpp.mock
 // @hash sha256:11f5177f0a026374
-// @ref default yakyu_xmpp.client sha256:240fee25dec75923
+// @ref default yakyu_xmpp.client sha256:4a6f121e9f3b730b
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
+// @ref default yakyu_xmpp.ns sha256:4de8c8309a9419ae
 // @ref default yakyu_xmpp.sasl sha256:8ddf995c0e0688d5
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d

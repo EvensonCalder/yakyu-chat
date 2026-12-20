@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.message_target_element
 // @hash sha256:0b71fdc0efd3db48
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // Resolves a message reference to its DOM element within a single scroll container (findMessageTargetElement), checking qualified row handles first and falling back to [data-stanza-id] or [data-origin-id] for unqualified references.
 import { findMessageRowElement, messageRowRefFromRowId } from './messageRowIdentity'
 

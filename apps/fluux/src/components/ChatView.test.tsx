@@ -230,6 +230,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
 
 // Mock React store hooks (from @fluux/sdk/react)
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useSavedStore: (selector: (state: { entries: Record<string, never> }) => unknown) => selector({ entries: {} }),
   useChatStore: (selector: (state: {
     activeConversationId: null
@@ -425,6 +426,8 @@ vi.mock('lucide-react', () => ({
   Ban: () => <span data-testid="icon-ban">Ban</span>,
   MoreVertical: () => <span data-testid="icon-more-vertical">More</span>,
   MessageCircle: () => <span data-testid="icon-message-circle">MessageCircle</span>,
+  Pin: () => <span data-testid="icon-pin">Pin</span>,
+  PinOff: () => <span data-testid="icon-pin-off">PinOff</span>,
 }))
 
 // Create hoisted mock for MessageComposer (React 19: ref is a regular prop)

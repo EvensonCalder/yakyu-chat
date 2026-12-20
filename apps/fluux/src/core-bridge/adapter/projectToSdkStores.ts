@@ -1,12 +1,12 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:ea62cd7677a26267
+// @hash sha256:57724aeb4b1a88c1
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
-// @ref default fluux.core_bridge.hydrate sha256:ca7c9966ecfc0df8
-// @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
+// @ref default fluux.core_bridge.types sha256:5bf56c8b3a2a2404
+// @ref default fluux.core_bridge.hydrate sha256:937ea5eb2872c794
+// @ref default sdk.stores.sdk_stores sha256:d9849331b45ba3b6
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
 // @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // Pure projection functions translating `yakyu-core` `AccountSnapshot` payloads and incremental `CoreEvent`s into vanilla Zustand `SDKStores` so existing React components render seamlessly on top of the Rust core without rewriting UI views.
 
@@ -746,7 +746,15 @@ export function classifyCoreConnectionError(error: unknown): ConnectionErrorKind
       ? (error as { code: string }).code.toLowerCase()
       : ''
   const message =
-    error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string'
+          ? (error as { message: string }).message
+          : ''
+  const messageKind = message ? classifyConnectionError(message) : 'unknown'
+  if (messageKind !== 'unknown') return messageKind
   const lower = message.toLowerCase()
 
   if (

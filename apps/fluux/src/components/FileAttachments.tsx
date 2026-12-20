@@ -1,20 +1,20 @@
 // @scope.file ui.file_attachments
-// @hash sha256:14f7a354ea0e19cc
+// @hash sha256:f7ff8436b3d844fa
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.reduced_motion sha256:9bd89b3cd55d5c8a
 // @ref default ui.static_image_frame sha256:702ab599a55d08df
 // @ref default ui.video_first_frame sha256:2671930bbda2c040
-// @ref default ui.media_display_size sha256:cf2d4d283f716f4d
+// @ref default ui.media_display_size sha256:cbda36d780d22421
 // @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
 // @ref default ui.unplayable_media_card sha256:457f3cd618d6a0a7
-// @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
+// @ref default app.hooks.use_context_menu sha256:c7b92ce014f24e43
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
 // @ref default app.hooks.use_inline_gif_activity sha256:f234b3ee13bdae7b
 // @ref default app.utils.download sha256:d88b71355bcb55ad
 // @ref default app.utils.media_failure_cache sha256:f8f6835f3bc2a987
 // @ref default app.utils.media_support sha256:7f82314839e23829
 // @ref default app.utils.save_action sha256:7a4e114e3afdee5a
-// @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
+// @ref default app.utils.thumbnail sha256:e4836881f7251722
 // Render inline attachments within stable preview bounds. Only active, visible inline GIFs can fetch and animate, and manual playback stays independent of inline visibility.
 import { useEffect, useRef, useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -228,9 +228,9 @@ function ImageAttachmentPreview({
       <div className="pt-2" style={{ width: `${maxWidthPx}px`, maxWidth: '100%' }}>
         <div
           className="rounded-lg bg-fluux-hover/60 flex items-center justify-center"
-          style={{ aspectRatio: boxAspectRatio, maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`, minHeight: `${IMAGE_DISPLAY_BOUNDS.minHeight}px` }}
+          style={{ aspectRatio: boxAspectRatio, maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`, minHeight: `${displayBox.minHeightPx}px` }}
         >
-          <Loader2 className="size-6 text-fluux-muted animate-spin" />
+          <Loader2 className="size-6 max-h-full text-fluux-muted animate-spin" />
         </div>
       </div>
     )
@@ -247,7 +247,7 @@ function ImageAttachmentPreview({
     const inner = (
       <div
         className="flex flex-col items-center justify-center gap-2 px-3 rounded-lg bg-fluux-bg/60 border border-fluux-border hover:bg-fluux-hover/60 transition-colors text-fluux-muted"
-        style={{ aspectRatio: boxAspectRatio, maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`, minHeight: `${IMAGE_DISPLAY_BOUNDS.minHeight}px` }}
+        style={{ aspectRatio: boxAspectRatio, maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`, minHeight: `${displayBox.minHeightPx}px` }}
       >
         <ImageOff className="size-6 flex-shrink-0" />
         <p className="text-sm font-medium truncate max-w-full">
@@ -337,7 +337,7 @@ function ImageAttachmentPreview({
           style={{
             aspectRatio: boxAspectRatio,
             maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`,
-            minHeight: `${IMAGE_DISPLAY_BOUNDS.minHeight}px`,
+            minHeight: `${displayBox.minHeightPx}px`,
           }}
           className={showImage ? undefined : 'rounded-lg bg-fluux-hover/60 flex items-center justify-center'}
         >
@@ -805,7 +805,7 @@ export function FileAttachmentCard({ attachment }: AttachmentProps) {
         {attachment.name || t('chat.file')}
       </p>
       <p className="text-xs text-fluux-muted">
-        {getFileTypeLabel(attachment.mediaType)}
+        {getFileTypeLabel(attachment.mediaType, t)}
         {attachment.size && ` • ${formatBytes(attachment.size)}`}
       </p>
     </div>

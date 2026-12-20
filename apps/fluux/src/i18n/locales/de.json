@@ -64,10 +64,38 @@
         "expired": "Das Zertifikat des Servers ist abgelaufen. Wende dich an den Serveradministrator. Wenn die Adresse falsch ist, bearbeite das Serverfeld unten.",
         "nameMismatch": "Das Zertifikat des Servers wurde für einen anderen Hostnamen ausgestellt. Prüfe die Serveradresse unten oder wende dich an den Serveradministrator.",
         "untrusted": "Das Sicherheitszertifikat des Servers ist selbstsigniert oder stammt von einer unbekannten Zertifizierungsstelle, daher kann ihm nicht vertraut werden. Überprüfe die Serveradresse, oder wende dich an den Serveradministrator.",
-        "generic": "Das Sicherheitszertifikat des Servers konnte nicht überprüft werden. Prüfe die Serveradresse unten oder wende dich an den Serveradministrator."
+        "generic": "Das Sicherheitszertifikat des Servers konnte nicht überprüft werden. Prüfe die Serveradresse unten oder wende dich an den Serveradministrator.",
+        "retryLeaf": "Der Server hat nicht das soeben geprüfte Zertifikat vorgelegt. Stellen Sie erneut eine Verbindung her, um das aktuelle Zertifikat zu prüfen.",
+        "changed": "Das Sicherheitszertifikat des Servers konnte nicht überprüft werden. Prüfe die Serveradresse unten oder wende dich an den Serveradministrator."
       }
     },
-    "advancedMode": "Erweiterter Modus"
+    "advancedMode": "Erweiterter Modus",
+    "certificate": {
+      "keyChangedTitle": "Serverschlüssel geändert",
+      "trustedKey": "Vertrauenswürdiger Serverschlüssel",
+      "forgetKey": "Serverschlüssel vergessen",
+      "mobileIntro": "Vergleiche den SHA-256-Fingerabdruck mit dem, den du über einen vertrauenswürdigen Kanal vom Serveradministrator erhalten hast. Kopiere nicht den hier angezeigten Fingerabdruck.",
+      "review": "Zertifikat prüfen",
+      "intro": "Vergleiche den Fingerabdruck des Serverschlüssels mit dem deines Serveradministrators.",
+      "account": "Konto",
+      "domain": "Server",
+      "address": "Adresse",
+      "validity": "Gültig von {{from}} bis {{to}}",
+      "fingerprint": "Fingerabdruck des Serverschlüssels (SHA-256)",
+      "paste": "Fingerabdruck von deinem Serveradministrator (optional)",
+      "risk": "Ohne Vergleich kann jemand, der die Verbindung abfängt, einen anderen Schlüssel vorlegen.",
+      "mismatch": "Der Fingerabdruck stimmt nicht überein.",
+      "trust": "Vertrauen und erneut versuchen",
+      "cancel": "Abbrechen",
+      "changedTitle": "Zertifikat geändert",
+      "trusted": "Zertifikat, dem du vertraut hast",
+      "sent": "Zertifikat, das der Server gesendet hat",
+      "forget": "Zertifikat vergessen",
+      "forgotten": "Bei der nächsten Anmeldung gelten wieder die üblichen Zertifikatsprüfungen.",
+      "notReviewable": "Dieses Zertifikat ist abgelaufen oder für einen anderen Namen ausgestellt, daher kann ihm nicht vertraut werden.",
+      "failed": "Dieser Schritt konnte nicht abgeschlossen werden: {{error}}"
+    },
+    "browserTlsHint": "Ihr Browser steuert TLS für sichere WebSocket-Verbindungen (wss://). Yakyu Chat kann hier keine Mindeststufe festlegen."
   },
   "sidebar": {
     "updateAvailable": "Update verfügbar",
@@ -967,7 +995,9 @@
       "deleteConfirmTitle": "{{count}} Nachrichten löschen?",
       "deleteConfirmBody": "Die ausgewählten Nachrichten werden für alle Teilnehmer zurückgezogen.",
       "deletePartialFailed": "{{count}} Nachrichten konnten nicht gelöscht werden"
-    }
+    },
+    "originalMessageNotFound": "Originalnachricht nicht gefunden",
+    "fileTypeText": "Textdatei"
   },
   "dates": {
     "today": "Heute",
@@ -1020,7 +1050,8 @@
       "storage": "Auf diesem Gerät zwischengespeicherte Medien und ihr Speicherbedarf.",
       "updates": "Halten Sie Yakyu Chat auf dem neuesten Stand.",
       "mcp": "Einstellungen für die lokale Claude-Brücke.",
-      "advanced": "Entwicklerwerkzeuge und Diagnose."
+      "advanced": "Entwicklerwerkzeuge und Diagnose.",
+      "about": "Version, Build-Informationen und Hilfe-Links."
     },
     "groups": {
       "general": "Allgemein",
@@ -1586,7 +1617,9 @@
       "enable": "Erweiterten Modus aktivieren",
       "enableDescription": "Zeigt Verbindungs- und Diagnosewerkzeuge.",
       "disableDescription": "Deaktivieren Sie den erweiterten Modus, um diesen Bereich auszublenden.",
-      "disable": "Erweiterten Modus deaktivieren"
+      "disable": "Erweiterten Modus deaktivieren",
+      "consoleSettingsLocation": "Aktiviere den erweiterten Modus und wähle hier „Konsole anzeigen“ oder nutze die Befehlspalette.",
+      "minimumLocation": "Die Mindestverbindungsstufe erscheint auf dem Anmeldebildschirm und nach der Anmeldung unter Verbindung in Profil › Konto."
     },
     "systemTray": {
       "title": "Infobereich",
@@ -1699,7 +1732,7 @@
       "version": "TLS-Version",
       "suite": "Verschlüsselungssuite",
       "group": "Schlüsselaustauschgruppe",
-      "identity": "Überprüfung der Serveridentität",
+      "identity": "Serveridentität",
       "identity_verified": "Überprüft",
       "identity_bypassed": "Umgangen",
       "identity_unknown": "Nicht verfügbar",
@@ -1707,7 +1740,8 @@
       "retired-draft": "Zurückgezogener Schlüsselaustauschentwurf; nicht unbedingt gebrochen",
       "prohibited-rc4": "RC4-Suite durch RFC 7465 verboten",
       "hybridNote": "Stufe 3 betrifft den Schlüsselaustausch, nicht die Post-Quanten-Authentifizierung des Servers.",
-      "reportingOnly": "Die Stufe der aktiven Verbindung ist vom gewählten Mindestwert getrennt."
+      "reportingOnly": "Die Stufe der aktiven Verbindung ist vom gewählten Mindestwert getrennt.",
+      "identity_pinned": "Vertrauenswürdiger Serverschlüssel"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1721,7 +1755,10 @@
     "company": "Unternehmen",
     "email": "E-Mail",
     "country": "Land",
-    "saveFieldError": "Fehler beim Speichern des Profilfelds"
+    "saveFieldError": "Fehler beim Speichern des Profilfelds",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Vertrauenswürdiges Zertifikat",
+    "trustedCertificateDescription": "Du hast diesem Serverzertifikat für {{domain}} vertraut. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP-Konsole",
@@ -1832,7 +1869,9 @@
     "createQuickChat": "Schnell-Chat erstellen",
     "goTo": "Gehe zu...",
     "closeModalPanelBlur": "Fenster/Panel schließen/Fokus entfernen",
-    "quitApp": "App beenden"
+    "quitApp": "App beenden",
+    "closeConversation": "Unterhaltung schließen",
+    "togglePin": "Unterhaltung anheften oder lösen"
   },
   "upload": {
     "attachFile": "Datei anhängen",
@@ -2327,7 +2366,8 @@
   },
   "preview": {
     "fetchFailed": "Vorschau konnte nicht abgerufen werden",
-    "loadFailed": "Vorschau konnte nicht geladen werden"
+    "loadFailed": "Vorschau konnte nicht geladen werden",
+    "archive": "Archiv"
   },
   "download": {
     "failed": "Download fehlgeschlagen"
@@ -2341,6 +2381,34 @@
     "description": "Gilt für dieses Konto auf diesem Gerät.",
     "invalid": "Gespeichertes Minimum ist ungültig oder wird nicht unterstützt",
     "failureTitle": "Mindestverbindungsstufe nicht erreicht",
-    "failureBody": "Es wurden keine Anmeldedaten gesendet. Versuchen Sie es erneut oder bearbeiten Sie den Server, ohne Ihr Minimum zu ändern."
+    "failureBody": "Es wurden keine Anmeldedaten gesendet. Versuchen Sie es erneut oder bearbeiten Sie den Server, ohne Ihr Minimum zu ändern.",
+    "level1Option": "Stufe 1 oder höher — TLS 1.2+",
+    "level2Option": "Stufe 2 oder höher — TLS 1.3",
+    "level3Option": "Nur Stufe 3 — Hybrides TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "Über TLS-Stufen",
+    "minimumTitle": "Über Mindeststufen",
+    "rule": "Wenn du eine Mindeststufe festlegst, verhindert Yakyu Chat die Anmeldung, wenn die Verbindung sie nicht erreicht.",
+    "scope": "Diese Stufen beschreiben TLS zwischen Yakyu Chat und deinem Server, nicht die Ende-zu-Ende-Verschlüsselung von Nachrichten oder Verbindungen zwischen Servern.",
+    "requirements": "Die Stufen 1–3 erfordern eine verifizierte Serveridentität, eine zugelassene Cipher Suite und ein zugelassenes Schlüsselaustauschverfahren. Ein für dieses Konto vertrauenswürdiger Schlüssel kann die Serveridentität nachweisen.",
+    "requirementsMobile": "Die Stufen 1–3 erfordern eine verifizierte Serveridentität, eine zugelassene Cipher Suite und ein zugelassenes Schlüsselaustauschverfahren. Ein für dieses Konto vertrauenswürdiger Schlüssel kann die Serveridentität nachweisen. Die Verbindung muss weiterhin die Verschlüsselungsanforderungen der Stufe erfüllen.",
+    "level": "Stufe {{level}}",
+    "level1": "TLS 1.2 mit klassischem Schlüsselaustausch.",
+    "level2": "TLS 1.3 mit klassischem Schlüsselaustausch.",
+    "level3": "TLS 1.3 mit hybridem Post-Quanten-Schlüsselaustausch (klassisch und ML-KEM).",
+    "level0": "Stufe 0 warnt vor einem veralteten Algorithmus; sie kann nicht als Mindeststufe gewählt werden.",
+    "none": "Behält die normale Aushandlung ohne zusätzliche TLS-Stufenanforderung bei.",
+    "accept1": "Akzeptiert die Stufen 1, 2 und 3.",
+    "accept2": "Akzeptiert die Stufen 2 und 3.",
+    "accept3": "Akzeptiert nur Stufe 3.",
+    "availability": "Neue Auswahlmöglichkeiten hängen davon ab, was diese App-Version erzwingen kann, nicht von der aktuellen Verbindungsstufe."
+  },
+  "pins": {
+    "pinChat": "Chat anheften",
+    "unpinChat": "Chat lösen",
+    "pinRoom": "Raum anheften",
+    "unpinRoom": "Raum lösen",
+    "pinned": "Angeheftet"
   }
 }

@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:95f671472d12ad10
+// @hash sha256:2433268cd38a45b1
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,36 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.1-yakyu.5',
+    date: '2026-12-20',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Native server public-key pinning (SPKI SHA-256): review and pin self-signed or private-CA server keys per account over Direct TLS and STARTTLS, receive side-by-side warnings if a pinned key changes, and view or forget trusted keys under Settings → Profile → Account.',
+          'Sidebar pinned conversations with cross-device PEP sync: pin or unpin 1:1 chats and rooms from row menus, conversation headers, or Alt+P / ⌥P, synced across devices via private PEP (`urn:xmpp:fluux:pinned-conversations:0`) without altering the top bar window pin button.',
+          'Single-emoji enlargement & localized emoji search: automatically enlarge standalone single Unicode and bundled custom emoji messages (`2×`), and search emojis in 33 languages inside the emoji picker.',
+          'Settings → General → About, TLS level guide modal, larger Markdown update dialog, and Cmd/Ctrl+W shortcut to close the active conversation.',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Bundled custom emoji normalization: normalize padding and framing across all 418 bundled custom emojis and 231 animated GIFs (fixing the blank `s_17` poster) and unify `a_*` / `s_*` sizing (`1.85em` inline, `3.7em` standalone).',
+          'Chat/room scroll & rendering performance: decouple message row derivation and room toolbars, remember reply-quote heights across room switches, widen inline screenshots, send typing notifications only on state changes, and redact WebSocket URLs in diagnostic exports.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Verify XEP-0484 FAST server HMAC-SHA-256 proof before invalidating a local FAST token.',
+          'Fix XMPP Console vertical resize overlap with the sidebar icon rail and stop repeating `[checkIdle]` console logs every 30 seconds.',
+          'Fix Appearance preview/reset edge cases, `RenderLoopBoundary` clickable recovery controls, `useWebPush` account-switch guards, Escape/Tab keyboard focus handling, and sync all 34 locales.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.1-yakyu.4',
     date: '2026-12-13',

@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_find_on_page
 // @hash sha256:343c8ad0654fdad3
-// @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_grouping sha256:218b1529e7fe66ac
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // Provides browser-style in-conversation message search with oldest-first match indexing, highlight terms, cycling navigation, and auto-scroll to the newest match on query change.
 // Resets the active match index during render on query edits to avoid stale index/count flashes and dismisses on conversation switches.
 import { messageRowId, messageRowRefFromRowId } from '@/components/conversation/messageRowIdentity'

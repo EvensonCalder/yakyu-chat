@@ -1,5 +1,5 @@
 // @scope.file app.stores.modal_store
-// @hash sha256:e32c89ed6a5b0dcd
+// @hash sha256:ee1c21cb9fc0ea30
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Fine-grained Zustand store managing app-level modal visibility, `MODAL_ESCAPE_PRIORITY` dismissal order, and prefilled `addContactJid`.
 // Dismisses lingering portal tooltips on modal open and isolates selectors so toggling one modal never re-renders unrelated layout columns.
@@ -23,6 +23,7 @@ import { dismissAllTooltips } from '../utils/tooltipBus'
 export type ModalName =
   | 'commandPalette'
   | 'shortcutHelp'
+  | 'changelog'
   | 'presenceMenu'
   | 'quickChat'
   | 'addContact'
@@ -36,6 +37,7 @@ export type ModalName =
 export const MODAL_ESCAPE_PRIORITY: ModalName[] = [
   'commandPalette',
   'shortcutHelp',
+  'changelog',
   'presenceMenu',
   'quickChat',
   'newMessage',
@@ -46,6 +48,7 @@ export const MODAL_ESCAPE_PRIORITY: ModalName[] = [
 interface ModalStoreState {
   commandPalette: boolean
   shortcutHelp: boolean
+  changelog: boolean
   presenceMenu: boolean
   quickChat: boolean
   newMessage: boolean
@@ -70,6 +73,7 @@ interface ModalStoreState {
 const ALL_CLOSED = {
   commandPalette: false,
   shortcutHelp: false,
+  changelog: false,
   presenceMenu: false,
   quickChat: false,
   newMessage: false,

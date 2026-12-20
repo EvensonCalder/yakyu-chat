@@ -64,10 +64,38 @@
         "expired": "Potrdilo strežnika je poteklo. Obrnite se na skrbnika strežnika. Če je naslov napačen, uredite polje strežnika spodaj.",
         "nameMismatch": "Potrdilo strežnika je bilo izdano za drugo ime gostitelja. Preverite naslov strežnika spodaj ali se obrnite na skrbnika strežnika.",
         "untrusted": "Potrdilo strežnika je samopodpisano ali izdano s strani neznane ustanove, zato mu ni mogoče zaupati. Preverite naslov strežnika ali se obrnite na skrbnika strežnika.",
-        "generic": "Varnostnega potrdila strežnika ni mogoče preveriti. Preverite naslov strežnika spodaj ali se obrnite na skrbnika strežnika."
+        "generic": "Varnostnega potrdila strežnika ni mogoče preveriti. Preverite naslov strežnika spodaj ali se obrnite na skrbnika strežnika.",
+        "retryLeaf": "Strežnik ni predložil potrdila, ki ste ga pravkar pregledali. Znova se povežite, da preverite trenutno potrdilo.",
+        "changed": "Varnostnega potrdila strežnika ni mogoče preveriti. Preverite naslov strežnika spodaj ali se obrnite na skrbnika strežnika."
       }
     },
-    "advancedMode": "Napredni način"
+    "advancedMode": "Napredni način",
+    "certificate": {
+      "keyChangedTitle": "Ključ strežnika se je spremenil",
+      "trustedKey": "Zaupanja vreden ključ strežnika",
+      "forgetKey": "Pozabi ključ strežnika",
+      "mobileIntro": "Primerjajte prstni odtis SHA-256 z odtisom, ki ste ga dobili od skrbnika strežnika po zaupanja vrednem kanalu. Ne kopirajte tukaj prikazanega odtisa.",
+      "review": "Preglej potrdilo",
+      "intro": "Primerjajte prstni odtis ključa s tistim, ki vam ga je posredoval skrbnik strežnika.",
+      "account": "Račun",
+      "domain": "Strežnik",
+      "address": "Naslov",
+      "validity": "Veljavno od {{from}} do {{to}}",
+      "fingerprint": "Prstni odtis ključa strežnika (SHA-256)",
+      "paste": "Prstni odtis od skrbnika strežnika (neobvezno)",
+      "risk": "Brez primerjave lahko nekdo, ki prestreže povezavo, pokaže drug ključ.",
+      "mismatch": "Prstni odtis se ne ujema.",
+      "trust": "Zaupaj in poskusi znova",
+      "cancel": "Prekliči",
+      "changedTitle": "Potrdilo se je spremenilo",
+      "trusted": "Potrdilo, ki ste mu zaupali",
+      "sent": "Potrdilo, ki ga je poslal strežnik",
+      "forget": "Pozabi potrdilo",
+      "forgotten": "Naslednja prijava bo uporabila običajna preverjanja potrdil.",
+      "notReviewable": "To potrdilo je poteklo ali je izdano za drugo ime, zato mu ni mogoče zaupati.",
+      "failed": "Tega koraka ni bilo mogoče dokončati: {{error}}"
+    },
+    "browserTlsHint": "Vaš brskalnik upravlja TLS za varne povezave WebSocket (wss://). Yakyu Chat tukaj ne more določiti najnižje ravni."
   },
   "sidebar": {
     "updateAvailable": "Posodobitev je na voljo",
@@ -971,7 +999,9 @@
       "deleteConfirmTitle": "Izbrisati {{count}} sporočil?",
       "deleteConfirmBody": "S tem bodo izbrana sporočila umaknjena za vse udeležence pogovora.",
       "deletePartialFailed": "Ni bilo mogoče izbrisati {{count}} sporočil"
-    }
+    },
+    "originalMessageNotFound": "Izvirnega sporočila ni bilo mogoče najti",
+    "fileTypeText": "Besedilna datoteka"
   },
   "dates": {
     "today": "Danes",
@@ -1024,7 +1054,8 @@
       "storage": "Predstavnost v predpomnilniku te naprave in prostor, ki ga zaseda.",
       "updates": "Poskrbite, da bo Yakyu Chat posodobljen.",
       "mcp": "Nastavitve lokalnega mostu Claude.",
-      "advanced": "Orodja za razvijalce in diagnostika."
+      "advanced": "Orodja za razvijalce in diagnostika.",
+      "about": "Različica, podatki o gradnji in povezave do pomoči."
     },
     "groups": {
       "general": "Splošno",
@@ -1590,7 +1621,9 @@
       "enable": "Vklopi napredni način",
       "enableDescription": "Prikaže orodja za povezavo in diagnostiko.",
       "disableDescription": "Izklopite napredni način, da skrijete ta razdelek.",
-      "disable": "Izklopi napredni način"
+      "disable": "Izklopi napredni način",
+      "consoleSettingsLocation": "Vklopite napredni način in tukaj izberite prikaz konzole ali uporabite paleto ukazov.",
+      "minimumLocation": "Najnižja raven povezave je prikazana na zaslonu za prijavo, po prijavi pa v razdelku Povezava v Profil › Račun."
     },
     "systemTray": {
       "title": "Sistemska vrstica",
@@ -1703,7 +1736,7 @@
       "version": "Različica TLS",
       "suite": "Nabor šifer",
       "group": "Skupina za izmenjavo ključev",
-      "identity": "Preverjanje identitete strežnika",
+      "identity": "Identiteta strežnika",
       "identity_verified": "Preverjena",
       "identity_bypassed": "Preskočeno",
       "identity_unknown": "Ni na voljo",
@@ -1711,7 +1744,8 @@
       "retired-draft": "Umaknjeni osnutek izmenjave ključev; ni nujno zlomljen",
       "prohibited-rc4": "Nabor RC4, prepovedan z RFC 7465",
       "hybridNote": "Raven 3 zajema izmenjavo ključev, ne postkvantnega preverjanja pristnosti strežnika.",
-      "reportingOnly": "Raven aktivne povezave je ločena od izbranega minimuma."
+      "reportingOnly": "Raven aktivne povezave je ločena od izbranega minimuma.",
+      "identity_pinned": "Zaupanja vreden ključ strežnika"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1725,7 +1759,10 @@
     "company": "Podjetje",
     "email": "E-pošta",
     "country": "Država",
-    "saveFieldError": "Shranjevanje polja profila ni uspelo"
+    "saveFieldError": "Shranjevanje polja profila ni uspelo",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Zaupanja vredno potrdilo",
+    "trustedCertificateDescription": "Zaupali ste temu potrdilu strežnika za {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP konzola",
@@ -1836,7 +1873,9 @@
     "createQuickChat": "Ustvari hiter klepet",
     "goTo": "Pojdi na...",
     "closeModalPanelBlur": "Zapri okno/ploščo/odstrani fokus",
-    "quitApp": "Zapri aplikacijo"
+    "quitApp": "Zapri aplikacijo",
+    "closeConversation": "Zapri pogovor",
+    "togglePin": "Pripni ali odpni pogovor"
   },
   "upload": {
     "attachFile": "Priloži datoteko",
@@ -2335,7 +2374,8 @@
   },
   "preview": {
     "fetchFailed": "Pridobivanje predogleda ni uspelo",
-    "loadFailed": "Nalaganje predogleda ni uspelo"
+    "loadFailed": "Nalaganje predogleda ni uspelo",
+    "archive": "Arhiv"
   },
   "download": {
     "failed": "Prenos ni uspel"
@@ -2349,6 +2389,34 @@
     "description": "Velja za ta račun na tej napravi.",
     "invalid": "Shranjeni minimum ni veljaven ali ni podprt",
     "failureTitle": "Minimum povezave ni dosežen",
-    "failureBody": "Podatki za prijavo niso bili poslani. Poskusite znova ali uredite strežnik brez spreminjanja minimuma."
+    "failureBody": "Podatki za prijavo niso bili poslani. Poskusite znova ali uredite strežnik brez spreminjanja minimuma.",
+    "level1Option": "Raven 1 ali višja — TLS 1.2+",
+    "level2Option": "Raven 2 ali višja — TLS 1.3",
+    "level3Option": "Samo raven 3 — Hibridni TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "O ravneh TLS",
+    "minimumTitle": "O najnižjih ravneh",
+    "rule": "Če nastavite najnižjo raven, Yakyu Chat prepreči prijavo, kadar je povezava ne dosega.",
+    "scope": "Te ravni opisujejo TLS med Yakyu Chat in vašim strežnikom, ne šifriranja sporočil od konca do konca ali povezav med strežniki.",
+    "requirements": "Ravni 1–3 zahtevajo preverjeno identiteto strežnika, odobreno šifrirno zbirko in odobreno metodo izmenjave ključev. Zaupanja vreden ključ za ta račun lahko potrdi identiteto strežnika.",
+    "requirementsMobile": "Ravni 1–3 zahtevajo preverjeno identiteto strežnika, odobreno šifrirno zbirko in odobreno metodo izmenjave ključev. Zaupanja vreden ključ za ta račun lahko potrdi identiteto strežnika. Povezava mora še vedno izpolnjevati zahteve ravni glede šifriranja.",
+    "level": "Raven {{level}}",
+    "level1": "TLS 1.2 s klasično izmenjavo ključev.",
+    "level2": "TLS 1.3 s klasično izmenjavo ključev.",
+    "level3": "TLS 1.3 s hibridno postkvantno izmenjavo ključev (klasično in ML-KEM).",
+    "level0": "Raven 0 opozarja na zastarel algoritem; ni je mogoče izbrati kot najnižjo raven.",
+    "none": "Ohrani običajno pogajanje brez dodatne zahteve po ravni TLS.",
+    "accept1": "Sprejema ravni 1, 2 in 3.",
+    "accept2": "Sprejema ravni 2 in 3.",
+    "accept3": "Sprejema samo raven 3.",
+    "availability": "Nove možnosti so odvisne od tega, kaj lahko ta različica aplikacije uveljavi, ne od ravni trenutne povezave."
+  },
+  "pins": {
+    "pinChat": "Pripni klepet",
+    "unpinChat": "Odpni klepet",
+    "pinRoom": "Pripni sobo",
+    "unpinRoom": "Odpni sobo",
+    "pinned": "Pripeto"
   }
 }

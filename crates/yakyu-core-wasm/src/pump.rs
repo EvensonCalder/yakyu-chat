@@ -1,11 +1,11 @@
 // @scope.file yakyu_core_wasm.pump
 // @hash sha256:f1c7204218ef198d
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
-// @ref default yakyu_core.session sha256:35e442692f07d00c
+// @ref default yakyu_core.runtime sha256:3bc9d7a087455320
+// @ref default yakyu_core.session sha256:1373f37626796b03
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
 // @ref.ignore yakyu_core.lib : crate::canonical_bare_jid in yakyu-core-wasm shares name with yakyu_core::canonical_bare_jid.
 // @ref.ignore tauri.core_host : local ReconnectWakeState::new shares method name with tauri.core_host constructors.
 // Cooperative per-account single-threaded WASM event forwarder and cancel-safe WebSocket pump scheduler that runs an isolated pump loop per connected account, drains inbound stanza bursts without cross-account rotation stalls, honors the MUC join priority grace window before Phase-B bootstrap, epoch-fences reconnect backoff sleep/wakers so superseded reconnect tasks exit immediately without clobbering newer epochs, and never starves incoming JS `dispatch`/`snapshot` calls.

@@ -1,6 +1,6 @@
 // @scope.file app.utils.archiving_override
 // @hash sha256:768769e339ba1e75
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // Serializes per-client XEP-0313 archiving default updates with a fresh read-modify-write and caller-liveness checks to preserve current server exceptions and cancel stale updates.
 import type { ArchivingDefault, ArchivingPreferences } from '@fluux/sdk'
 

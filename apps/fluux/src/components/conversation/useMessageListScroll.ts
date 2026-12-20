@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:5db7baa0ba155ea5
+// @hash sha256:340b8a61bb11db00
 // @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
 // @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
 // @ref default app.components.conversation.date_pill_focus sha256:1cef77f8ea978033
@@ -7,7 +7,7 @@
 // @ref default app.components.conversation.entry_arbitration sha256:6ccdc10a74871f9e
 // @ref default app.components.conversation.fab_visibility sha256:abeb7fcb9a5df35a
 // @ref default app.components.conversation.mds_settle_decision sha256:62315435ae3aca2f
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.message_target_element sha256:0b71fdc0efd3db48
 // @ref default app.components.conversation.new_message_decision sha256:902cf5972bc6c770
 // @ref default app.components.conversation.pin_loop_claim sha256:3bd91af515e823be
@@ -20,17 +20,17 @@
 // @ref default app.components.conversation.scroll_position_model sha256:783a8c0a6cda06fb
 // @ref default app.components.conversation.scroll_position_shadow sha256:880510b33ab813d9
 // @ref default app.components.conversation.typing_indicator_decision sha256:eca8a4f9272a759c
-// @ref default app.components.conversation.use_ambient_anchor_preservation sha256:95494f3cb72c8439
+// @ref default app.components.conversation.use_ambient_anchor_preservation sha256:5d2dc5fc7e38b1b6
 // @ref default app.components.conversation.use_directional_history_loads sha256:b087be3bfa7152e3
 // @ref default app.components.conversation.use_media_growth_preservation sha256:18343edffc178de1
 // @ref default app.components.conversation.use_scroll_container_binding sha256:ff8dc8c05308fe50
 // @ref default app.components.conversation.use_scroll_executors sha256:8d07ded1680f3fc4
 // @ref default app.components.conversation.use_viewport_resize_reconciliation sha256:49ce52f0d6d438cc
-// @ref default app.components.conversation.viewport_session sha256:f95e15e9bc4582ed
+// @ref default app.components.conversation.viewport_session sha256:3f548074304eff04
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
 // @ref default app.hooks.composed_focus sha256:edc22c873704ba3c
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default app.scroll.bottom_anchor sha256:c1a94b0374cfeb44
+// @ref default app.scroll.bottom_anchor sha256:61409f7704661f9e
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // Top-level React hook orchestrating live message-list scroll lifecycle across entry restore, follow-live pinning, directional history loads, resize/media/ambient preservation, and scroll-to-bottom FAB state. Keeps high-frequency scroll state in refs and delegates all positioning generations and pixel writes to PositioningController and leased adapters.
 
@@ -72,7 +72,7 @@ import {
   planDirectionalInput,
 } from './scrollEventDecisions'
 import { isEmojiPickerInput } from '../emoji/emojiPickerInput'
-import { findBottomAnchor, findBottomAnchorWithElement, readViewportGeometry } from './bottomAnchor'
+import { findBottomAnchor, readViewport, readViewportForMovement, readViewportGeometry } from './bottomAnchor'
 import { createPinLoopClaim, type PinLoopClaim } from './pinLoopClaim'
 import { decideRowGrowth } from './rowGrowthDecision'
 import { decideMdsSettle } from './mdsSettleDecision'
@@ -292,6 +292,7 @@ export interface UseMessageListScrollOptions {
 }
 
 export interface UseMessageListScrollResult {
+  onTypingBandLayout: (visible: boolean) => void
   beginInteractionHold: (rowId: string, control?: HTMLElement) => boolean
   releaseInteractionHold: (resume: boolean) => void
   setInteractionMenuOpen: (open: boolean) => void
@@ -406,7 +407,7 @@ export function useMessageListScroll({
   windowAtLiveEdge,
   isHistoryComplete,
   rowGrowthSignature,
-  hasTypingIndicator = false,
+  hasTypingIndicator,
   typingBandRef,
   lastMessageIsOutgoing = false,
   lastMessageId,
@@ -701,8 +702,9 @@ export function useMessageListScroll({
     const session = engine.session
     if (!scroller || !session) return null
     const previous = session.snapshotFor(id)?.geometry
-    const bottomHit = findBottomAnchorWithElement(scroller)
-    const geometry = readViewportGeometry(scroller, session.observedRowIdFor(id), bottomHit)
+    const { geometry, bottomAnchor } = readViewportForMovement(
+      scroller, session.observedRowIdFor(id), session.observedTopFor(id),
+    )
     const ownsFling = !input && navigationOwnsFling(id)
     const movement = session.observeGeometry(id, geometry, {
       now: Date.now(),
@@ -718,7 +720,7 @@ export function useMessageListScroll({
       navigationOwnsFling: ownsFling,
     })
     if (movement?.userDelta) {
-      session.recordViewport(id, geometry, bottomHit?.anchor ?? null)
+      session.recordViewport(id, geometry, bottomAnchor)
       if (!resetInput) observeUserMovement(id, movement.userDelta, scroller)
     }
     rebaseViewportAfterResize(id, scroller, previous, geometry, movement?.userDelta ?? 0)
@@ -885,9 +887,9 @@ export function useMessageListScroll({
           const session = engine.session
           const request = positioningControllerRef.current?.snapshot().active?.request
           const navigation = request?.conversationId === id && request.source.kind === 'user-navigation'
-          const geometry = readViewportGeometry(scroller, navigation ? undefined : session?.observedRowIdFor(id))
+          const { geometry, bottomAnchor } = readViewport(scroller, navigation ? undefined : session?.observedRowIdFor(id))
           session?.recordProgrammaticWrite(id, at, geometry)
-          if (navigation) session?.recordViewport(id, geometry, findBottomAnchor(scroller))
+          if (navigation) session?.recordViewport(id, geometry, bottomAnchor)
         }
       },
       refreshScrollToBottomFab,
@@ -1381,22 +1383,32 @@ export function useMessageListScroll({
     const heightBefore =
       engine.session.snapshotFor(id)?.geometry?.height ?? scroller?.scrollHeight ?? 0
     observeViewportGeometry(id)
+    const controller = positioningControllerRef.current
+    const active = controller?.snapshot().active?.request
     commit()
     observeViewportGeometry(id)
-    const controller = positioningControllerRef.current
+    const current = controller?.snapshot().active
     if (controller?.hasInteractionHold()) {
       reconcileMessageTargetAfterResize()
+    } else if (
+      active?.conversationId === id && active.source.kind === 'ambient-live-edge' &&
+      active.source.reason === 'interaction-release' && current?.request === active &&
+      current.phase.kind !== 'paused-user-input' && scroller && scrollerRef.current === scroller &&
+      getDistanceFromBottom(scroller) > 1
+    ) {
+      // Positioned rows can expand the scroll range before the spacer's height write. Use the
+      // release request, not the pre-write distance, and don't re-arm follow after reader takeover.
+      live.reconcileLiveEdge('interaction-release', false)
     } else if (isAtBottomRef.current) {
       const pinHeld = pinBottomClaim().isHeld()
-      const active = controller?.snapshot().active
       const spacerGrewAtLiveEdge =
         !pinHeld &&
         scroller !== null &&
         scroller.scrollHeight > heightBefore &&
         getDistanceFromBottom(scroller) > 1 &&
-        active?.request.conversationId === id &&
-        active.request.desired.kind === 'live-edge' &&
-        active.phase.kind === 'settled'
+        current?.request.conversationId === id &&
+        current.request.desired.kind === 'live-edge' &&
+        current.phase.kind === 'settled'
       if (spacerGrewAtLiveEdge) {
         // Re-pin synchronously before paint ONLY after an active live-edge pin has already
         // settled and a post-settle virtualizer measurement grows the spacer (ResizeObserver
@@ -1634,7 +1646,8 @@ export function useMessageListScroll({
     observeDirectionalHistoryScroll()
 
     const el = e.currentTarget
-    const { scrollTop, scrollHeight, clientHeight } = el
+    const { geometry, bottomAnchor } = readViewport(el, engine.session.observedRowIdFor(conversationId))
+    const { top: scrollTop, height: scrollHeight, client: clientHeight } = geometry
     noteScrolled(scrollTop, e.timeStamp)
     const distFromBottom = scrollHeight - scrollTop - clientHeight
     const now = Date.now()
@@ -1646,11 +1659,8 @@ export function useMessageListScroll({
     // Capture the bottom-most-visible anchor on every scroll event so it reflects
     // the latest position — at switch time the DOM is already
     // the new conversation, so this must be captured live during scroll.
-    const bottomHit = findBottomAnchorWithElement(el, clientHeight)
-    const bottomAnchor = bottomHit?.anchor ?? null
     rememberReadingWidthAnchor(conversationId, el, bottomAnchor)
     const previousGeometry = engine.session.snapshotFor(conversationId)?.geometry
-    const geometry = readViewportGeometry(el, engine.session.observedRowIdFor(conversationId), bottomHit)
     const ownsFling = navigationOwnsFling(conversationId)
     const viewportObservation = engine.session.observeScroll({
       conversationId,
@@ -2569,13 +2579,13 @@ export function useMessageListScroll({
   // re-windows rather than taking a raw scrollTop write. Two safeguards: a live-geometry gate (not
   // the latchable isAtBottomRef) and a same-conversation check. Only the false→true edge re-pins;
   // typing stopping GROWS the scroller back, which the browser clamps scrollTop for on its own.
-  const typingIndicator = ({ sameConversation, hadTypingIndicator }: { sameConversation: boolean; hadTypingIndicator: boolean }) => {
+  const typingIndicator = ({ sameConversation, hadTypingIndicator }: { sameConversation: boolean; hadTypingIndicator: boolean }, typingVisible: boolean) => {
     if (typingBandRef && positioningControllerRef.current?.hasInteractionHold()) return
     const scroller = scrollerRef.current
     const decision = decideTypingIndicator({
       staticMode,
       sameConversation,
-      hasTypingIndicator,
+      hasTypingIndicator: typingVisible,
       hadTypingIndicator,
       // No scroller is no geometry: report a distance nothing can be at the bottom of, so the
       // decision skips for the same reason a scrolled-up reader does.
@@ -2654,7 +2664,7 @@ export function useMessageListScroll({
   // `planCommit` returns the ordered events the commit owes (commitPlan.ts, with its rule table in
   // docs/2026-07-23-scroll-positioning-contract.md). The layout effect runs the layout events before
   // paint and keeps the passive ones for the passive effect, which runs after the paint, as before.
-  const facts: CommitFacts = {
+  const getFacts = (typingVisible: boolean): CommitFacts => ({
     conversationId,
     messageCount,
     firstMessageId,
@@ -2668,7 +2678,7 @@ export function useMessageListScroll({
     targetMessageId,
     staticMode,
     lastMessageIsOutgoing,
-    hasTypingIndicator,
+    hasTypingIndicator: typingVisible,
     rowGrowthSignature,
     callbacks: {
       rebaseArrivalBaseline,
@@ -2689,9 +2699,9 @@ export function useMessageListScroll({
       reconcileLiveEdge,
       reconcileMessageTargetAfterResize,
     },
-  }
+  })
 
-  const runLayoutEvent = (event: CommitEvent) => {
+  const runLayoutEvent = (event: CommitEvent, current: CommitFacts) => {
     switch (event.kind) {
       case 'enter-conversation': return enterConversation()
       case 'late-synced-read': return lateSyncedRead()
@@ -2701,7 +2711,7 @@ export function useMessageListScroll({
       case 'restore-directional-window': return restoreDirectionalWindow()
       case 'arrival': return arrival()
       case 'row-growth': return rowGrowth()
-      case 'typing-indicator': return typingIndicator(event)
+      case 'typing-indicator': return typingIndicator(event, current.hasTypingIndicator)
       case 'refresh-interaction-hold': return refreshInteractionHold()
     }
   }
@@ -2718,11 +2728,33 @@ export function useMessageListScroll({
     }
   }
 
+  // Child layout effects run before ours. On a shared commit, cleanup has removed
+  // the listener, so the band only records visibility and the normal plan owns
+  // ordering. On a band-only commit, run just the layout delta before paint.
+  const bandVisible = useRef(false)
+  const commitBand = useRef<((visible: boolean) => void) | null>(null)
+  const onTypingBandLayout = useCallback((visible: boolean) => {
+    bandVisible.current = visible
+    commitBand.current?.(visible)
+  }, [])
+
   useLayoutEffect(() => {
-    const events = planCommit(flow.previousFacts, facts)
-    flow.previousFacts = facts
+    const current = getFacts(hasTypingIndicator ?? bandVisible.current)
+    const events = planCommit(flow.previousFacts, current)
+    flow.previousFacts = current
     flow.passiveEvents = passiveEvents(events)
-    for (const event of layoutEvents(events)) runLayoutEvent(event)
+    for (const event of layoutEvents(events)) runLayoutEvent(event, current)
+    commitBand.current = visible => {
+      const previous = flow.previousFacts
+      if (!previous) return
+      // Changing names can wrap the pill without changing visibility. Keep a
+      // pressed action and its captured tail clear on the first painted frame.
+      if (previous.hasTypingIndicator === visible) return refreshInteractionHold()
+      const next = { ...previous, hasTypingIndicator: visible }
+      flow.previousFacts = next
+      for (const event of layoutEvents(planCommit(previous, next))) runLayoutEvent(event, next)
+    }
+    return () => { commitBand.current = null }
   })
 
   useEffect(() => {
@@ -2736,6 +2768,7 @@ export function useMessageListScroll({
   // ==========================================================================
 
   return {
+    onTypingBandLayout,
     beginInteractionHold,
     releaseInteractionHold,
     setInteractionMenuOpen,

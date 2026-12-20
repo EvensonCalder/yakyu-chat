@@ -1,8 +1,8 @@
 // @scope.file app.hooks.use_context_menu
-// @hash sha256:6d1d328bbb8519e6
+// @hash sha256:c7b92ce014f24e43
 // @ref default app.hooks.use_click_outside sha256:008da1a393a2df14
-// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
-// @ref default app.hooks.use_menu_scroll_dismiss sha256:eea7e6b797a11ec8
+// @ref default app.hooks.use_close_on_escape sha256:dfdae32e2a1c1ef1
+// @ref default app.hooks.use_menu_scroll_dismiss sha256:5044fdff7cf61f7e
 // @ref default app.hooks.use_menu_viewport_clamp sha256:9079c6be5b15cb24
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
 // Manages desktop right-click and touch long-press context menu state, combining click-outside dismissal, anchor-aware scroll dismissal, stacked Escape handling, and viewport clamping.
@@ -80,11 +80,15 @@ interface UseContextMenuOptions {
  * }
  * ```
  */
-export function useContextMenu(options: UseContextMenuOptions = {}): ContextMenuState {
+export function useContextMenu(options: UseContextMenuOptions = {}): ContextMenuState & {
+  keyboardAnchor: HTMLElement | null
+  openAt: (position: { x: number; y: number }, anchor: Element | null, keyboard?: boolean) => void
+} {
   const { longPressDuration = 500 } = options
 
   const [isOpen, setIsOpen] = useState(false)
   const [position, setPosition] = useState({ x: 0, y: 0 })
+  const [keyboardAnchor, setKeyboardAnchor] = useState<HTMLElement | null>(null)
 
   const menuRef = useRef<HTMLDivElement>(null)
   const longPressTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -114,15 +118,18 @@ export function useContextMenu(options: UseContextMenuOptions = {}): ContextMenu
   // Adjust position after menu renders to keep it within the viewport
   useMenuViewportClamp(isOpen, menuRef, clickPosition, position, setPosition)
 
-  // Right-click handler (desktop). Stable identity (refs + stable setters) so
-  // consumers can depend on it without re-creating their own callbacks each render.
-  const handleContextMenu = useCallback((e: React.MouseEvent) => {
-    e.preventDefault()
-    anchorRef.current = e.currentTarget instanceof Element ? e.currentTarget : null
-    clickPosition.current = { x: e.clientX, y: e.clientY }
-    setPosition({ x: e.clientX, y: e.clientY })
+  const openAt = useCallback((pos: { x: number; y: number }, anchor: Element | null, keyboard = false) => {
+    anchorRef.current = anchor
+    setKeyboardAnchor(keyboard && anchor instanceof HTMLElement ? anchor : null)
+    clickPosition.current = pos
+    setPosition(pos)
     setIsOpen(true)
   }, [])
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault()
+    openAt({ x: e.clientX, y: e.clientY }, e.currentTarget)
+  }, [openAt])
 
   // Long-press start (mobile)
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
@@ -134,13 +141,10 @@ export function useContextMenu(options: UseContextMenuOptions = {}): ContextMenu
     const anchor = e.currentTarget instanceof Element ? e.currentTarget : null
     longPressTimeout.current = setTimeout(() => {
       longPressTriggered.current = true
-      anchorRef.current = anchor
-      clickPosition.current = { x: touch.clientX, y: touch.clientY }
-      setPosition({ x: touch.clientX, y: touch.clientY })
-      setIsOpen(true)
+      openAt({ x: touch.clientX, y: touch.clientY }, anchor)
       iosHaptic('contextMenu')
     }, longPressDuration)
-  }, [longPressDuration])
+  }, [longPressDuration, openAt])
 
   // Cancel long-press on move or end
   const handleTouchEnd = useCallback((event?: React.TouchEvent) => {
@@ -157,6 +161,8 @@ export function useContextMenu(options: UseContextMenuOptions = {}): ContextMenu
     position,
     menuRef,
     longPressTriggered,
+    keyboardAnchor,
+    openAt,
     close,
     handleContextMenu,
     handleTouchStart,

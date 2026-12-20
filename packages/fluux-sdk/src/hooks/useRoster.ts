@@ -2,7 +2,7 @@
 // @hash sha256:8b69631de20ba1a2
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Expose reactive contact roster state (shallow-compared contacts, sorted lists, and presence counts) alongside contact management actions from the active roster store and XMPP client.
 
 import { useCallback, useMemo } from 'react'

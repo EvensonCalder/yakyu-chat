@@ -1,11 +1,11 @@
 // @scope.file app.components.ui.settings_row
-// @hash sha256:4e2eac5d7cc4257e
+// @hash sha256:45fc9087694849e0
 // Render a settings row with label, optional description, inline labelExtra affordance, and trailing control, switching to a full-width native button only when onClick is supplied (invariants forbid nesting interactive children inside clickable rows).
 import type { MouseEventHandler, ReactNode } from 'react'
 
 interface SettingsRowProps {
   label: string
-  description?: string
+  description?: ReactNode
   /** Optional inline affordance (e.g. `<InfoTooltip>`) rendered beside the label. */
   labelExtra?: ReactNode
   htmlFor?: string
@@ -22,6 +22,8 @@ interface SettingsRowProps {
   disabled?: boolean
   children?: ReactNode
   className?: string
+  /** Test hook for the row's own element. */
+  testId?: string
 }
 
 export function SettingsRow({
@@ -34,6 +36,7 @@ export function SettingsRow({
   disabled = false,
   children,
   className = '',
+  testId,
 }: SettingsRowProps) {
   const inner = (
     <>
@@ -60,6 +63,7 @@ export function SettingsRow({
     return (
       <button
         type="button"
+        data-testid={testId}
         onClick={onClick}
         disabled={disabled}
         className={`w-full text-start flex items-center justify-between gap-4 px-4 py-3 fluux-card-row-hover transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
@@ -70,7 +74,7 @@ export function SettingsRow({
   }
 
   return (
-    <div className={`flex items-center justify-between gap-4 px-4 py-3 ${className}`}>
+    <div data-testid={testId} className={`flex items-center justify-between gap-4 px-4 py-3 ${className}`}>
       {inner}
     </div>
   )

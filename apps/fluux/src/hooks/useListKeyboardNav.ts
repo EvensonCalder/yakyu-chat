@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_list_keyboard_nav
-// @hash sha256:b39c7d83d06ca929
+// @hash sha256:329fae9f97cedc1a
 // @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // Implements reusable Arrow/Alt+Arrow/Enter keyboard navigation, optional boundary bounce, external activeItemId sync, and cached stable per-item hover handlers for scrollable lists.
@@ -49,6 +49,8 @@ interface UseListKeyboardNavOptions<T> {
    * navigation). Pass when activation is owned by code outside this hook.
    */
   activeItemId?: string | null
+  /** Move DOM focus to an arrow-selected row, where it owns keyboard actions. Rows need tabIndex=-1. */
+  focusRows?: boolean
 }
 
 /**
@@ -123,6 +125,7 @@ export function useListKeyboardNav<T>({
   enableBounce = false,
   activateOnAltNav = false,
   activeItemId,
+  focusRows = false,
 }: UseListKeyboardNavOptions<T>): UseListKeyboardNavReturn {
   const [selection, setSelection] = useState<{ id: string | null; index: number }>({ id: null, index: -1 })
   // Track if we're in keyboard navigation mode (suppresses mouse hover updates)
@@ -182,9 +185,10 @@ export function useListKeyboardNav<T>({
   // dependency) fires on every reorder and yanks the list away from where the user
   // scrolled while the sidebar re-sorts during catch-up (issue #993).
   const scrollItemIntoView = useCallback(
-    (itemId: string) => {
+    (itemId: string, focus = false) => {
       const selector = `[${itemAttribute}="${CSS.escape(itemId)}"]`
-      const element = listRef.current?.querySelector(selector)
+      const element = listRef.current?.querySelector<HTMLElement>(selector)
+      if (focus) element?.focus({ preventScroll: true })
       element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
     },
     [listRef, itemAttribute],
@@ -220,6 +224,8 @@ export function useListKeyboardNav<T>({
       lastScrolledActiveIdRef.current = null
       return
     }
+    // A pin move changes order, not the active item. Keep the keyboard cursor on its own row.
+    if (focusRows && lastScrolledActiveIdRef.current === activeItemId) return
     const newIndex = itemIdToIndexRef.current.get(activeItemId)
     // Active item not in the list yet (e.g. list still populating). Leave the
     // "last scrolled" marker untouched so we scroll once it appears.
@@ -233,9 +239,10 @@ export function useListKeyboardNav<T>({
     // is gated on the active id actually changing.
     if (lastScrolledActiveIdRef.current !== activeItemId) {
       lastScrolledActiveIdRef.current = activeItemId
-      scrollItemIntoView(activeItemId)
+      const listOwnsFocus = (zoneRef?.current ?? listRef.current)?.contains(document.activeElement)
+      scrollItemIntoView(activeItemId, focusRows && !!listOwnsFocus)
     }
-  }, [activeItemId, itemsKey, scrollItemIntoView, setSelectedIndex])
+  }, [activeItemId, focusRows, itemsKey, listRef, scrollItemIntoView, setSelectedIndex, zoneRef])
 
   // Keyboard event handler — stored in a ref so the effect listener is stable
   const handleKeyDownRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -280,6 +287,12 @@ export function useListKeyboardNav<T>({
 
       // Only handle if not in input, or if in our search input
       if (isInInput && !isOurSearchInput) return
+
+      // Hover can highlight another row without taking keyboard focus from this one.
+      const focusedId = focusRows && listRef.current?.contains(activeElement)
+        ? activeElement?.getAttribute(itemAttribute)
+        : null
+      const focusedIndex = focusedId ? itemIdToIndex.get(focusedId) : undefined
 
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         // Yield modified global shortcuts (e.g. Option+Cmd+Up/Down conversation switching,
@@ -355,7 +368,7 @@ export function useListKeyboardNav<T>({
 
         // Calculate new index based on current state
         const pending = selectionRef.current
-        const previousIndex = pending.id !== null ? itemIdToIndex.get(pending.id) ?? -1 : pending.index
+        const previousIndex = focusedIndex ?? (pending.id !== null ? itemIdToIndex.get(pending.id) ?? -1 : pending.index)
         const { newIndex, bounced } = calculateNewIndex(previousIndex)
 
         // Update state and track selected item ID for preservation across list changes
@@ -367,7 +380,7 @@ export function useListKeyboardNav<T>({
         if (newSelectedId) {
           // The shared hook scrolls this list from wherever focus is (e.g. a search field).
           markUserScrollIntent(listRef.current)
-          scrollItemIntoView(newSelectedId)
+          scrollItemIntoView(newSelectedId, focusRows)
         }
 
         // If Alt+arrow and activateOnAltNav, call onSelect (only if actually navigated)
@@ -375,9 +388,16 @@ export function useListKeyboardNav<T>({
           // Use setTimeout to ensure React has processed the state update
           setTimeout(() => onSelect(items[newIndex], newIndex), 0)
         }
-      } else if (e.key === 'Enter' && selectedIndex >= 0 && selectedIndex < items.length) {
+      } else if (e.key === 'Enter') {
+        const index = focusedIndex ?? selectedIndex
+        if (index < 0 || index >= items.length) return
         e.preventDefault()
-        onSelect(items[selectedIndex], selectedIndex)
+        if (focusedIndex !== undefined) {
+          selectionSourceRef.current = 'keyboard'
+          setIsKeyboardNav(true)
+          setSelectedIndex(index)
+        }
+        onSelect(items[index], index)
       }
     }
 

@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.row_height_estimator
-// @hash sha256:ba7c22ae569c52a7
+// @hash sha256:3a471b6f8c967dfe
+// @ref default app.components.conversation.large_emoji sha256:0c1ce785e682a4a4
 // @ref default app.utils.message_height.classify_message_body sha256:eb592caaeefd240a
 // @ref default app.utils.message_height.predict_message_text_height sha256:4b90818f88ae524f
 // Pre-DOM row height estimator combining pretext-based text measurement, collapsed-content caps, reserved media/code-block heights, and measured chrome offsets. Supplies accurate initial virtualizer estimates before ResizeObserver settles real row geometry.
@@ -8,6 +9,7 @@ import type { RenderItem } from './messageListItems'
 import { predictMessageTextHeight, type FontSpec } from '@/utils/messageHeight/predictMessageTextHeight'
 import { classifyMessageBody } from '@/utils/messageHeight/classifyMessageBody'
 import { MAX_COLLAPSED_HEIGHT } from './collapsedContentHeight'
+import { BUNDLED_EMOJI_GLYPH_EM, isSingleBundledEmoji, LARGE_EMOJI_SCALE, showsLargeEmoji, type EmojiMessage } from './largeEmoji'
 
 export interface RowChrome {
   header: number          // sender header block (avatar row + nick + timestamp) above the text
@@ -61,9 +63,8 @@ export function predictBodyTextHeight(
  * sampled chrome constants. The virtualizer measures the real row on mount, so this only needs to
  * be close enough to stop the estimate-snap.
  */
-export function estimateRowHeight<T extends {
-  id: string; body: string; reactions?: Record<string, string[]>
-  attachment?: unknown; linkPreview?: unknown; poll?: unknown; isRetracted?: boolean
+export function estimateRowHeight<T extends EmojiMessage & {
+  id: string; reactions?: Record<string, string[]>
 }>(item: RenderItem<T>, ctx: RowEstimatorContext): number {
   if (item.kind === 'date') return ctx.chrome.date
   if (item.kind === 'header') return ctx.chrome.loadEarlierHeader
@@ -83,6 +84,17 @@ export function estimateRowHeight<T extends {
     contentPx = reservedCodeHeight(m.body, ctx.lineBoxPx)
   } else if (cls === 'empty') {
     contentPx = ctx.lineBoxPx
+  } else if (showsLargeEmoji(m)) {
+    const lineHeightPx = ctx.fontSpec.lineHeightPx * LARGE_EMOJI_SCALE
+    const lineBoxPx = Math.floor(lineHeightPx)
+    const bundledExtraPx = isSingleBundledEmoji(m)
+      ? Math.max(0, Math.ceil(ctx.fontSpec.fontSizePx * LARGE_EMOJI_SCALE * BUNDLED_EMOJI_GLYPH_EM) - lineBoxPx)
+      : 0
+    contentPx = (/[\r\n]/.test(m.body)
+      ? predictBodyTextHeight(m.body.replace(/\r\n?/g, '\n'), {
+        ...ctx, lineBoxPx, fontSpec: { ...ctx.fontSpec, fontSizePx: ctx.fontSpec.fontSizePx * LARGE_EMOJI_SCALE, lineHeightPx },
+      })
+      : lineBoxPx) + bundledExtraPx
   } else {
     contentPx = predictBodyTextHeight(m.body, ctx)
   }

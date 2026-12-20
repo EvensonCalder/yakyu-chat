@@ -1,6 +1,6 @@
 // @scope.file app.components.settings_components.settings_sidebar
 // @hash sha256:69644d950beaae88
-// @ref default app.components.settings_components.types sha256:3aae43cb7f23a181
+// @ref default app.components.settings_components.types sha256:b882fc69c0589a9d
 // Render the grouped settings category navigation sidebar from `getGroupedVisibleCategories`, highlighting the active category and subscribing to `useAdvancedModeStore` so visibility updates reactively.
 import { useTranslation } from 'react-i18next'
 import { getGroupedVisibleCategories, type SettingsCategory } from './types'

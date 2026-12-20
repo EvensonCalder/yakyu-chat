@@ -1,5 +1,5 @@
 // @scope.file yakyu_core.protocol
-// @hash sha256:698fd670fd629421
+// @hash sha256:d6e143b43f1a13a6
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
 // @ref default yakyu_store.models sha256:51c023e139129147
@@ -467,6 +467,15 @@ pub struct SavedMessageItem {
     pub unverified: bool,
 }
 
+/// Pinned conversation entry serialized across the bridge (`urn:xmpp:fluux:pinned-conversations:0`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinnedConversationItem {
+    pub jid: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+
 /// Result returned by `UploadFile`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -506,6 +515,9 @@ pub enum CoreCommand {
     },
     Connect {
         account_jid: String,
+        /// Ephemeral single-use native certificate approval challenge (never persisted).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        certificate_approval: Option<String>,
     },
     Disconnect {
         account_jid: String,
@@ -892,6 +904,13 @@ pub enum CoreCommand {
     },
     ListSavedMessages {
         account_jid: String,
+    },
+    FetchPinnedConversations {
+        account_jid: String,
+    },
+    PublishPinnedConversations {
+        account_jid: String,
+        items: Vec<PinnedConversationItem>,
     },
 
     // --- Conversation UX ---
@@ -1455,6 +1474,8 @@ impl std::fmt::Debug for CoreCommand {
                     Self::SaveMessage { .. } => "saveMessage",
                     Self::RemoveSavedMessage { .. } => "removeSavedMessage",
                     Self::ListSavedMessages { .. } => "listSavedMessages",
+                    Self::FetchPinnedConversations { .. } => "fetchPinnedConversations",
+                    Self::PublishPinnedConversations { .. } => "publishPinnedConversations",
                     Self::UpdateConversationPrefs { .. } => "updateConversationPrefs",
                     Self::SetDraft { .. } => "setDraft",
                     Self::SetForcedPlaintext { .. } => "setForcedPlaintext",
@@ -1660,6 +1681,11 @@ pub enum CoreEvent {
         upserts: Vec<SavedMessageItem>,
         #[serde(default)]
         removed_ids: Vec<String>,
+    },
+    PinnedConversationsUpdated {
+        account_jid: String,
+        #[serde(default)]
+        items: Vec<PinnedConversationItem>,
     },
     ServerCapabilitiesUpdated {
         account_jid: String,

@@ -9,7 +9,7 @@
 // @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
 // @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Render the contact profile and security management screen for renaming, blocking, roster membership, presence privacy, and per-key E2EE trust verification decisions.
 
 import { useEffect, useRef, useState } from 'react'

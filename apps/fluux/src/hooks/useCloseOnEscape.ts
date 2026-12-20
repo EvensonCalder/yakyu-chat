@@ -1,9 +1,9 @@
 // @scope.file app.hooks.use_close_on_escape
-// @hash sha256:fdccc287c583b14f
+// @hash sha256:dfdae32e2a1c1ef1
 // @ref default app.utils.ime sha256:f8b1486f2497ca11
 // Coordinates stacked overlay dismissal on Escape at the document level, stopping propagation so overlays consume the key before window-level conversation catch-up shortcuts fire.
 // Resolves the topmost target across shared-z-index modals using DOM order of [data-modal="true"] roots so one keypress closes at most one overlay.
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { isImeComposingKey } from '@/utils/ime'
 
 interface Overlay {
@@ -79,9 +79,11 @@ export function useCloseOnEscape(
   // Read the latest onClose at key time, so a new callback identity never re-registers the
   // overlay and moves it to the top of the stack.
   const onCloseRef = useRef(onClose)
-  useEffect(() => { onCloseRef.current = onClose }, [onClose])
+  useLayoutEffect(() => { onCloseRef.current = onClose }, [onClose])
 
-  useEffect(() => {
+  // A lazy dialog can be visible and focused before passive effects run. Change Escape
+  // ownership in the same commit, so the first press cannot fall through that gap.
+  useLayoutEffect(() => {
     if (!enabled) return
     const overlay: Overlay = { modalRef }
     openOverlays.push(overlay)

@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_row_identity
-// @hash sha256:92b97ff24ddfe858
+// @hash sha256:22f9515f8f8a7e1c
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // Owns injective encoding/decoding of qualified presentation row handles (messageRowId, messageRowRefFromRowId), deduplication/mount keys (messageRowKey, messageRowKeys), session UI wrap identity, and alias-aware DOM/resident row lookup. Preserves optional returns for id-less placeholder rows and hex-escapes CSS attribute selectors for jsdom compatibility.
@@ -31,7 +31,19 @@ const ORIGIN_ROW_PREFIX = 'origin-row:'
  */
 export function messageRowId(message: Omit<Parameters<typeof messageRowRef>[0], 'id'> & { id?: string; type?: 'chat' | 'groupchat' }): string | undefined {
   if (!message.id) return message.id
-  const { id, occupantId, stanzaId, originId, unconfirmed } = messageRowRef(message.type === 'chat' ? { id: message.id, stanzaId: message.stanzaId, originId: message.originId } : { ...message, id: message.id })
+  // Messages are replaced, never edited in place, so a handle is computed once per object. Without
+  // this every held row re-encoded its handle on each render, a cost growing with the conversation.
+  const known = rowIdByMessage.get(message)
+  if (known !== undefined) return known
+  const rowId = computeMessageRowId(message, message.id)
+  if (rowId !== undefined) rowIdByMessage.set(message, rowId)
+  return rowId
+}
+
+const rowIdByMessage = new WeakMap<object, string>()
+
+function computeMessageRowId(message: Parameters<typeof messageRowId>[0], clientId: string): string | undefined {
+  const { id, occupantId, stanzaId, originId, unconfirmed } = messageRowRef(message.type === 'chat' ? { id: clientId, stanzaId: message.stanzaId, originId: message.originId } : { ...message, id: clientId })
   if (stanzaId) return `${ARCHIVE_ROW_PREFIX}${JSON.stringify([id, occupantId ?? null, stanzaId,
     ...(unconfirmed !== undefined ? [unconfirmed] : [])])}`
   if (occupantId) return `${OCCUPANT_ROW_PREFIX}${JSON.stringify([id, occupantId])}`

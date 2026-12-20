@@ -7,7 +7,7 @@
 // @ref default sdk.hooks.use_contact_time sha256:dfc0a2efc2a8d72b
 // @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Portal-mounted, click-triggered popover displaying contact JID, MUC role/affiliation, connected XMPP client devices, local time, last activity, and profile details. Traps focus, clamps to floating-layer viewport bounds, and supports occupant-JID profile lookups in anonymous rooms.
 
 /**

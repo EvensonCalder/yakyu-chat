@@ -1,8 +1,9 @@
 // @scope.file app.components.conversation.message_body
-// @hash sha256:70ecf01169f66efa
+// @hash sha256:a1474c5df8bf6032
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.sender_color sha256:e92ba6e7aee04035
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
+// @ref default app.components.conversation.large_emoji sha256:0c1ce785e682a4a4
 // Memoized message body renderer handling retracted/moderated placeholders, /me action formatting, styled text, edited indicators, and search highlighting that keeps emoji sequences whole.
 import { memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +12,7 @@ import { auroraSenderColor } from '@/utils/senderColor'
 import type { MentionReference } from '@fluux/sdk'
 import type { WrapIdentity } from '@/stores/wrappedCodeBlocksStore'
 import { emojiTextMatches, renderEmojiContent, renderEmojiText } from '../emoji/EmojiGlyph'
+import { LARGE_EMOJI_SCALE } from './largeEmoji'
 
 // Check if message is a /me action message
 function isActionMessage(body: string | undefined): boolean {
@@ -37,6 +39,7 @@ export interface MessageBodyProps {
   moderatedBy?: string
   /** Reason provided for the moderation */
   moderationReason?: string
+  largeEmoji?: boolean
   /** Whether to disable text styling (code blocks, links, etc.) */
   noStyling?: boolean
   /** Sender display name (for /me actions) */
@@ -81,6 +84,7 @@ export const MessageBody = memo(function MessageBody({
   isModerated,
   moderatedBy,
   moderationReason,
+  largeEmoji,
   noStyling,
   senderName,
   senderColor,
@@ -149,10 +153,10 @@ export const MessageBody = memo(function MessageBody({
     )
   }
 
-  // Regular message
+  const content = wrap(noStyling ? body : renderStyledMessage(body, mentions, nickname, knownNicks, isDarkMode, mentionColor, wrapIdentity))
   return (
     <div dir="auto" data-msg-text className="text-fluux-text break-words whitespace-pre-wrap leading-[1.375]">
-      {wrap(noStyling ? body : renderStyledMessage(body, mentions, nickname, knownNicks, isDarkMode, mentionColor, wrapIdentity))}
+      {largeEmoji ? <span data-msg-large-emoji style={{ fontSize: `${LARGE_EMOJI_SCALE}em` }}>{content}</span> : content}
       {isEdited && <EditedIndicator originalBody={originalBody} />}
     </div>
   )

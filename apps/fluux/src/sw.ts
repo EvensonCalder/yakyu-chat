@@ -1,5 +1,6 @@
 // @scope.file app.sw
-// @hash sha256:443814efc1622d2e
+// @hash sha256:5a7b551cdae85bcc
+// @ref default app.emoji_search.cache_policy sha256:4b28ddd62dd0ece7
 // @ref default app.utils.notification_navigation sha256:c4e532a55a743711
 // @ref default app.utils.push_notification_coalesce sha256:9fde286dc7954e9d
 // @ref default app.utils.push_sound_preference sha256:61b566bee6e55e5b
@@ -32,6 +33,7 @@ import { registerRoute } from 'workbox-routing'
 import { CacheFirst } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { CacheableResponsePlugin } from 'workbox-cacheable-response'
+import { emojiPackLocale, emojiSearchCacheName, isJsonPackResponse, readEmojiPack } from './emoji-search/cachePolicy'
 import { isPushSoundEnabled } from './utils/pushSoundPreference'
 import {
   resolveNotificationTarget,
@@ -51,6 +53,26 @@ const clientAccounts = new Map<string, string>()
 
 // Workbox precaching - assets are injected at build time by vite-plugin-pwa
 precacheAndRoute(self.__WB_MANIFEST)
+
+// These content-hashed dictionaries are not in the precache: opening the picker
+// should pay for only the selected locale, and a cached pack stays usable offline.
+const emojiAssetPath = new URL('./assets/', self.location.href).pathname
+registerRoute(
+  ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith(emojiAssetPath)
+    && !!emojiPackLocale(url.pathname.slice(emojiAssetPath.length)),
+  new CacheFirst({
+    cacheName: emojiSearchCacheName,
+    plugins: [
+      {
+        cacheWillUpdate: async ({ request, response }) => {
+          const locale = emojiPackLocale(new URL(request.url).pathname.slice(emojiAssetPath.length))
+          return locale && isJsonPackResponse(response) && await readEmojiPack(response.clone(), locale) ? response : null
+        },
+      },
+      new ExpirationPlugin({ maxEntries: 40, purgeOnQuotaError: true }),
+    ],
+  }),
+)
 
 // ============================================================================
 // Runtime Media Cache

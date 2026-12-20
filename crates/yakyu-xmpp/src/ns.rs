@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.ns
-// @hash sha256:29b911cf9737d855
+// @hash sha256:4de8c8309a9419ae
 // Centralize canonical XMPP, XEP, and Fluux/Yakyu XML namespace URI constants shared across framing, SASL, Stream Management, and stanza codecs.
 
 // RFC 6120 / RFC 6121 Core XMPP
@@ -126,6 +126,8 @@ pub const FLUUX_SAVED_MESSAGES: &str = "urn:xmpp:fluux:saved-messages:0";
 pub const FLUUX_SAVED_MESSAGES_NOTIFY: &str = "urn:xmpp:fluux:saved-messages:0+notify";
 pub const FLUUX_CONVERSATIONS: &str = "urn:xmpp:fluux:conversations:0";
 pub const FLUUX_CONVERSATIONS_NOTIFY: &str = "urn:xmpp:fluux:conversations:0+notify";
+pub const FLUUX_PINNED_CONVERSATIONS: &str = "urn:xmpp:fluux:pinned-conversations:0";
+pub const FLUUX_PINNED_CONVERSATIONS_NOTIFY: &str = "urn:xmpp:fluux:pinned-conversations:0+notify";
 pub const FLUUX_IGNORED: &str = "urn:xmpp:fluux:ignored:0";
 pub const FLUUX_IGNORED_NOTIFY: &str = "urn:xmpp:fluux:ignored:0+notify";
 pub const FLUUX_POLL: &str = "urn:fluux:poll:0";

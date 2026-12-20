@@ -1,5 +1,5 @@
 // @scope.file app.utils.thumbnail
-// @hash sha256:44ad91d90d829a9a
+// @hash sha256:e4836881f7251722
 // @ref default ui.video_first_frame sha256:2671930bbda2c040
 // Classify file MIME types (with extension fallbacks and non-renderable format guards such as DjVu), extract image/video/audio dimensions and durations, and generate bounded JPEG thumbnails for XEP-0264 media previews.
 
@@ -476,26 +476,28 @@ export function isEbookMimeType(mimeType: string | undefined): boolean {
   return mimeType === 'application/epub+zip'
 }
 
+type FileTypeLabelKey = 'chat.file' | 'chat.fileTypeText' | 'preview.archive'
+
 /**
  * Get a human-readable file type label for display.
  */
-export function getFileTypeLabel(mimeType: string | undefined): string {
-  if (!mimeType) return 'File'
+export function getFileTypeLabel(mimeType: string | undefined, t: (key: FileTypeLabelKey) => string): string {
+  if (!mimeType) return t('chat.file')
 
   if (mimeType === 'application/pdf') return 'PDF'
   if (mimeType === 'application/msword' || mimeType.includes('wordprocessingml')) return 'Word'
   if (mimeType === 'application/vnd.ms-excel' || mimeType.includes('spreadsheetml')) return 'Excel'
   if (mimeType === 'application/vnd.ms-powerpoint' || mimeType.includes('presentationml')) return 'PowerPoint'
-  if (mimeType === 'text/plain') return 'Text'
+  if (mimeType === 'text/plain') return t('chat.fileTypeText')
   if (mimeType === 'application/rtf') return 'RTF'
   if (mimeType === 'application/zip') return 'ZIP'
   if (mimeType === 'application/vnd.rar') return 'RAR'
   if (mimeType === 'application/x-7z-compressed') return '7Z'
-  if (mimeType === 'application/x-tar' || mimeType === 'application/gzip') return 'Archive'
+  if (mimeType === 'application/x-tar' || mimeType === 'application/gzip') return t('preview.archive')
   if (mimeType === 'application/epub+zip') return 'EPUB'
   if (mimeType === 'application/x-djvu') return 'DjVu'
 
-  return 'File'
+  return t('chat.file')
 }
 
 /**

@@ -64,10 +64,38 @@
         "expired": "Serverns certifikat har löpt ut. Kontakta serveradministratören. Om adressen är fel, redigera serverfältet nedan.",
         "nameMismatch": "Serverns certifikat har utfärdats för ett annat värdnamn. Kontrollera serveradressen nedan eller kontakta serveradministratören.",
         "untrusted": "Serverns certifikat är självsignerat eller utfärdat av en okänd instans, så det kan inte betraktas som tillförlitligt. Kontrollera serveradressen eller kontakta serveradministratören.",
-        "generic": "Det gick inte att verifiera serverns säkerhetscertifikat. Kontrollera serveradressen nedan eller kontakta serveradministratören."
+        "generic": "Det gick inte att verifiera serverns säkerhetscertifikat. Kontrollera serveradressen nedan eller kontakta serveradministratören.",
+        "retryLeaf": "Servern visade inte certifikatet du just granskade. Anslut igen för att kontrollera det aktuella certifikatet.",
+        "changed": "Det gick inte att verifiera serverns säkerhetscertifikat. Kontrollera serveradressen nedan eller kontakta serveradministratören."
       }
     },
-    "advancedMode": "Avancerat läge"
+    "advancedMode": "Avancerat läge",
+    "certificate": {
+      "keyChangedTitle": "Servernyckeln har ändrats",
+      "trustedKey": "Betrodd servernyckel",
+      "forgetKey": "Glöm servernyckeln",
+      "mobileIntro": "Jämför SHA-256-fingeravtrycket med det du får från serveradministratören via en betrodd kanal. Kopiera inte fingeravtrycket som visas här.",
+      "review": "Granska certifikatet",
+      "intro": "Jämför servernyckelns fingeravtryck med det du fick av serveradministratören.",
+      "account": "Konto",
+      "domain": "Server",
+      "address": "Adress",
+      "validity": "Giltigt från {{from}} till {{to}}",
+      "fingerprint": "Servernyckelns fingeravtryck (SHA-256)",
+      "paste": "Fingeravtryck från serveradministratören (valfritt)",
+      "risk": "Utan jämförelse kan den som avlyssnar anslutningen visa upp en annan nyckel.",
+      "mismatch": "Fingeravtrycket stämmer inte.",
+      "trust": "Lita på det och försök igen",
+      "cancel": "Avbryt",
+      "changedTitle": "Certifikatet har ändrats",
+      "trusted": "Certifikat du litade på",
+      "sent": "Certifikat som servern skickade",
+      "forget": "Glöm certifikatet",
+      "forgotten": "Nästa inloggning använder de vanliga certifikatkontrollerna.",
+      "notReviewable": "Certifikatet har gått ut eller utfärdats för ett annat namn, så det kan inte betraktas som tillförlitligt.",
+      "failed": "Det gick inte att slutföra det här steget: {{error}}"
+    },
+    "browserTlsHint": "Din webbläsare styr TLS för säkra WebSocket-anslutningar (wss://). Yakyu Chat kan inte ange en lägsta nivå här."
   },
   "sidebar": {
     "updateAvailable": "Uppdatering tillgänglig",
@@ -965,7 +993,9 @@
       "deleteConfirmTitle": "Ta bort {{count}} meddelanden?",
       "deleteConfirmBody": "Detta återkallar de valda meddelandena för alla i konversationen.",
       "deletePartialFailed": "Kunde inte ta bort {{count}} meddelanden"
-    }
+    },
+    "originalMessageNotFound": "Det ursprungliga meddelandet hittades inte",
+    "fileTypeText": "Textfil"
   },
   "dates": {
     "today": "Idag",
@@ -1018,7 +1048,8 @@
       "storage": "Media som cachats på den här enheten och utrymmet de tar.",
       "updates": "Håll Yakyu Chat uppdaterat.",
       "mcp": "Inställningar för den lokala Claude-bryggan.",
-      "advanced": "Utvecklarverktyg och diagnostik."
+      "advanced": "Utvecklarverktyg och diagnostik.",
+      "about": "Version, bygginformation och hjälplänkar."
     },
     "groups": {
       "general": "Allmänt",
@@ -1584,7 +1615,9 @@
       "enable": "Aktivera avancerat läge",
       "enableDescription": "Visar anslutnings- och diagnostikverktyg.",
       "disableDescription": "Stäng av avancerat läge för att dölja det här avsnittet.",
-      "disable": "Stäng av avancerat läge"
+      "disable": "Stäng av avancerat läge",
+      "consoleSettingsLocation": "Aktivera avancerat läge och välj Visa konsol här eller använd kommandopaletten.",
+      "minimumLocation": "Den lägsta anslutningsnivån visas på inloggningsskärmen och, efter inloggning, under Anslutning i Profil › Konto."
     },
     "systemTray": {
       "title": "Systemfält",
@@ -1697,7 +1730,7 @@
       "version": "TLS-version",
       "suite": "Krypteringssvit",
       "group": "Nyckelutbytesgrupp",
-      "identity": "Verifiering av serverns identitet",
+      "identity": "Serverns identitet",
       "identity_verified": "Verifierad",
       "identity_bypassed": "Kringgången",
       "identity_unknown": "Inte tillgängligt",
@@ -1705,7 +1738,8 @@
       "retired-draft": "Tillbakadraget utkast för nyckelutbyte; inte nödvändigtvis knäckt",
       "prohibited-rc4": "RC4-svit förbjuden enligt RFC 7465",
       "hybridNote": "Nivå 3 gäller nyckelutbyte, inte postkvantautentisering av servern.",
-      "reportingOnly": "Den aktiva anslutningens nivå är skild från valt minimum."
+      "reportingOnly": "Den aktiva anslutningens nivå är skild från valt minimum.",
+      "identity_pinned": "Betrodd servernyckel"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1719,7 +1753,10 @@
     "company": "Företag",
     "email": "E-post",
     "country": "Land",
-    "saveFieldError": "Kunde inte spara profilfältet"
+    "saveFieldError": "Kunde inte spara profilfältet",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Betrott certifikat",
+    "trustedCertificateDescription": "Du litade på det här servercertifikatet för {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP-konsol",
@@ -1830,7 +1867,9 @@
     "createQuickChat": "Skapa snabbchatt",
     "goTo": "Gå till...",
     "closeModalPanelBlur": "Stäng fönster/panel/ta bort fokus",
-    "quitApp": "Avsluta appen"
+    "quitApp": "Avsluta appen",
+    "closeConversation": "Stäng konversationen",
+    "togglePin": "Fäst eller lossa konversationen"
   },
   "upload": {
     "attachFile": "Bifoga fil",
@@ -2325,7 +2364,8 @@
   },
   "preview": {
     "fetchFailed": "Det gick inte att hämta förhandsvisningen",
-    "loadFailed": "Det gick inte att läsa in förhandsvisningen"
+    "loadFailed": "Det gick inte att läsa in förhandsvisningen",
+    "archive": "Arkiv"
   },
   "download": {
     "failed": "Nedladdningen misslyckades"
@@ -2339,6 +2379,34 @@
     "description": "Gäller det här kontot på den här enheten.",
     "invalid": "Sparat minimum är ogiltigt eller stöds inte",
     "failureTitle": "Anslutningsminimum uppfylls inte",
-    "failureBody": "Inga inloggningsuppgifter skickades. Försök igen eller redigera servern utan att ändra ditt minimum."
+    "failureBody": "Inga inloggningsuppgifter skickades. Försök igen eller redigera servern utan att ändra ditt minimum.",
+    "level1Option": "Nivå 1 eller högre — TLS 1.2+",
+    "level2Option": "Nivå 2 eller högre — TLS 1.3",
+    "level3Option": "Endast nivå 3 — Hybrid-TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "Om TLS-nivåer",
+    "minimumTitle": "Om miniminivåer",
+    "rule": "Om du anger ett minimum blockerar Yakyu Chat inloggning när anslutningen inte uppfyller det.",
+    "scope": "Dessa nivåer beskriver TLS mellan Yakyu Chat och din server, inte totalsträckskryptering av meddelanden eller anslutningar mellan servrar.",
+    "requirements": "Nivå 1–3 kräver en verifierad serveridentitet, en godkänd chiffersvit och en godkänd metod för nyckelutbyte. En betrodd nyckel för det här kontot kan verifiera serverns identitet.",
+    "requirementsMobile": "Nivå 1–3 kräver en verifierad serveridentitet, en godkänd chiffersvit och en godkänd metod för nyckelutbyte. En betrodd nyckel för det här kontot kan verifiera serverns identitet. Anslutningen måste fortfarande uppfylla nivåns krypteringskrav.",
+    "level": "Nivå {{level}}",
+    "level1": "TLS 1.2 med klassiskt nyckelutbyte.",
+    "level2": "TLS 1.3 med klassiskt nyckelutbyte.",
+    "level3": "TLS 1.3 med hybrid postkvantnyckelutbyte (klassiskt och ML-KEM).",
+    "level0": "Nivå 0 varnar för en föråldrad algoritm; den kan inte väljas som minimum.",
+    "none": "Behåller normal förhandling utan att lägga till ett krav på TLS-nivå.",
+    "accept1": "Godtar nivå 1, 2 och 3.",
+    "accept2": "Godtar nivå 2 och 3.",
+    "accept3": "Godtar endast nivå 3.",
+    "availability": "Nya val beror på vad den här appversionen kan genomdriva, inte på den aktuella anslutningsnivån."
+  },
+  "pins": {
+    "pinChat": "Fäst chatt",
+    "unpinChat": "Lossa chatt",
+    "pinRoom": "Fäst rum",
+    "unpinRoom": "Lossa rum",
+    "pinned": "Fäst"
   }
 }

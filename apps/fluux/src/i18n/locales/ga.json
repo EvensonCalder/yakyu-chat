@@ -64,10 +64,38 @@
         "expired": "Tá deimhniú an fhreastalaí imithe in éag. Déan teagmháil le riarachán an fhreastalaí. Má tá an seoladh mícheart, cuir an réimse freastalaí in eagar thíos.",
         "nameMismatch": "Eisíodh deimhniú an fhreastalaí d'ainm óstaigh difriúil. Seiceáil seoladh an fhreastalaí thíos nó déan teagmháil le riarachán an fhreastalaí.",
         "untrusted": "Tá deimhniú an fhreastalaí féin-shínithe nó eisíodh é ag údarás anaithnid, mar sin ní féidir muinín a chur ann. Seiceáil seoladh an fhreastalaí nó déan teagmháil le riarachán an fhreastalaí.",
-        "generic": "Níorbh fhéidir deimhniú slándála an fhreastalaí a fhíorú. Seiceáil seoladh an fhreastalaí thíos nó déan teagmháil le riarachán an fhreastalaí."
+        "generic": "Níorbh fhéidir deimhniú slándála an fhreastalaí a fhíorú. Seiceáil seoladh an fhreastalaí thíos nó déan teagmháil le riarachán an fhreastalaí.",
+        "retryLeaf": "Níor chuir an freastalaí an teastas a sheiceáil tú díreach anois i láthair. Ceangail arís chun an teastas reatha a sheiceáil.",
+        "changed": "Níorbh fhéidir deimhniú slándála an fhreastalaí a fhíorú. Seiceáil seoladh an fhreastalaí thíos nó déan teagmháil le riarachán an fhreastalaí."
       }
     },
-    "advancedMode": "Mód ardleibhéil"
+    "advancedMode": "Mód ardleibhéil",
+    "certificate": {
+      "keyChangedTitle": "Athraíodh eochair an fhreastalaí",
+      "trustedKey": "Eochair iontaofa an fhreastalaí",
+      "forgetKey": "Déan dearmad ar eochair an fhreastalaí",
+      "mobileIntro": "Cuir an méarlorg SHA-256 i gcomparáid le ceann a fhaigheann tú ó riarthóir do fhreastalaí trí chainéal iontaofa. Ná cóipeáil an méarlorg a thaispeántar anseo.",
+      "review": "Athbhreithnigh an deimhniú",
+      "intro": "Cuir méarlorg na heochrach i gcomparáid leis an gceann a thug riarthóir an fhreastalaí duit.",
+      "account": "Cuntas",
+      "domain": "Freastalaí",
+      "address": "Seoladh",
+      "validity": "Bailí ó {{from}} go {{to}}",
+      "fingerprint": "Méarlorg eochair an fhreastalaí (SHA-256)",
+      "paste": "Méarlorg ó riarthóir do fhreastalaí (roghnach)",
+      "risk": "Mura gcuireann tú na méarloirg i gcomparáid, d’fhéadfadh duine a idircheapann an nasc eochair eile a thaispeáint.",
+      "mismatch": "Ní hionann an méarlorg.",
+      "trust": "Cuir muinín ann agus bain triail eile as",
+      "cancel": "Cealaigh",
+      "changedTitle": "Athraíodh an deimhniú",
+      "trusted": "Deimhniú ar chuir tú muinín ann",
+      "sent": "Deimhniú a sheol an freastalaí",
+      "forget": "Déan dearmad ar an deimhniú",
+      "forgotten": "Úsáidfidh an chéad logáil isteach eile na seiceálacha deimhnithe is gnách.",
+      "notReviewable": "Tá an deimhniú seo imithe in éag nó eisíodh é d'ainm eile, mar sin ní féidir muinín a chur ann.",
+      "failed": "Níorbh fhéidir an chéim seo a chur i gcrích: {{error}}"
+    },
+    "browserTlsHint": "Rialaíonn do bhrabhsálaí TLS do naisc shlána WebSocket (wss://). Ní féidir le Yakyu Chat íosleibhéal a shocrú anseo."
   },
   "sidebar": {
     "updateAvailable": "Nuashonrú ar fáil",
@@ -971,7 +999,9 @@
       "deleteConfirmTitle": "Scrios {{count}} teachtaireacht?",
       "deleteConfirmBody": "Tarraingeoidh sé seo siar na teachtaireachtaí roghnaithe do chách sa chomhrá.",
       "deletePartialFailed": "Níorbh fhéidir {{count}} teachtaireacht a scriosadh"
-    }
+    },
+    "originalMessageNotFound": "Níor aimsíodh an teachtaireacht bhunaidh",
+    "fileTypeText": "Comhad téacs"
   },
   "dates": {
     "today": "Inniu",
@@ -1024,7 +1054,8 @@
       "storage": "Meáin i dtaisce ar an ngléas seo agus an spás a úsáideann siad.",
       "updates": "Coinnigh Yakyu Chat cothrom le dáta.",
       "mcp": "Socruithe don droichead áitiúil Claude.",
-      "advanced": "Uirlisí forbróra agus diagnóisic."
+      "advanced": "Uirlisí forbróra agus diagnóisic.",
+      "about": "Leagan, eolas faoin leagan tiomsaithe agus naisc chabhrach."
     },
     "groups": {
       "general": "Ginearálta",
@@ -1590,7 +1621,9 @@
       "enable": "Cumasaigh an mód ardleibhéil",
       "enableDescription": "Taispeáin uirlisí ceangail agus diagnóisice.",
       "disableDescription": "Díchumasaigh an mód ardleibhéil chun an chuid seo a fholú.",
-      "disable": "Díchumasaigh an mód ardleibhéil"
+      "disable": "Díchumasaigh an mód ardleibhéil",
+      "consoleSettingsLocation": "Cumasaigh an mód ardleibhéil agus roghnaigh Taispeáin an consól anseo nó úsáid an pailéad orduithe.",
+      "minimumLocation": "Taispeántar an leibhéal nasctha íosta ar an scáileán síniú isteach agus, tar éis síniú isteach, faoi Ceangal i bPróifíl › Cuntas."
     },
     "systemTray": {
       "title": "Tráidire córais",
@@ -1703,7 +1736,7 @@
       "version": "Leagan TLS",
       "suite": "Sraith sifear",
       "group": "Grúpa malartaithe eochracha",
-      "identity": "Fíorú céannachta an fhreastalaí",
+      "identity": "Céannacht an fhreastalaí",
       "identity_verified": "Fíoraithe",
       "identity_bypassed": "Seachanta",
       "identity_unknown": "Níl ar fáil",
@@ -1711,7 +1744,8 @@
       "retired-draft": "Dréacht malartaithe eochracha tarraingthe siar; ní gá go bhfuil sé briste",
       "prohibited-rc4": "Sraith RC4 toirmiscthe ag RFC 7465",
       "hybridNote": "Baineann Leibhéal 3 le malartú eochracha, ní le fíordheimhniú iar-chandamach an fhreastalaí.",
-      "reportingOnly": "Tá leibhéal an naisc ghníomhaigh ar leith ón íosleibhéal roghnaithe."
+      "reportingOnly": "Tá leibhéal an naisc ghníomhaigh ar leith ón íosleibhéal roghnaithe.",
+      "identity_pinned": "Eochair iontaofa an fhreastalaí"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1725,7 +1759,10 @@
     "company": "Comhlacht",
     "email": "Ríomhphost",
     "country": "Tír",
-    "saveFieldError": "Theip ar shábháil réimse próifíle"
+    "saveFieldError": "Theip ar shábháil réimse próifíle",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Deimhniú iontaofa",
+    "trustedCertificateDescription": "Chuir tú muinín sa deimhniú freastalaí seo do {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "Consól XMPP",
@@ -1836,7 +1873,9 @@
     "createQuickChat": "Cruthaigh comhrá tapa",
     "goTo": "Téigh go...",
     "closeModalPanelBlur": "Dún fuinneog/painéal/bain fócas",
-    "quitApp": "Scoir den aip"
+    "quitApp": "Scoir den aip",
+    "closeConversation": "Dún an comhrá",
+    "togglePin": "Pionnáil nó díphionnáil an comhrá"
   },
   "upload": {
     "attachFile": "Ceangail comhad",
@@ -2333,7 +2372,8 @@
   },
   "preview": {
     "fetchFailed": "Theip ar an réamhamharc a fháil",
-    "loadFailed": "Theip ar an réamhamharc a lódáil"
+    "loadFailed": "Theip ar an réamhamharc a lódáil",
+    "archive": "Cartlann"
   },
   "download": {
     "failed": "Theip ar an íoslódáil"
@@ -2347,6 +2387,34 @@
     "description": "Baineann sé leis an gcuntas seo ar an ngléas seo.",
     "invalid": "Tá an t-íosleibhéal sábháilte neamhbhailí nó gan tacaíocht",
     "failureTitle": "Níor baineadh íosleibhéal an naisc amach",
-    "failureBody": "Níor seoladh sonraí sínithe isteach. Bain triail eile as nó cuir an freastalaí in eagar gan an t-íosleibhéal a athrú."
+    "failureBody": "Níor seoladh sonraí sínithe isteach. Bain triail eile as nó cuir an freastalaí in eagar gan an t-íosleibhéal a athrú.",
+    "level1Option": "Leibhéal 1 nó níos airde — TLS 1.2+",
+    "level2Option": "Leibhéal 2 nó níos airde — TLS 1.3",
+    "level3Option": "Leibhéal 3 amháin — TLS 1.3 hibrideach"
+  },
+  "tlsHelp": {
+    "liveTitle": "Faoi leibhéil TLS",
+    "minimumTitle": "Faoi íosleibhéil",
+    "rule": "Má shocraíonn tú íosleibhéal, cuireann Yakyu Chat bac ar shíniú isteach mura gcomhlíonann an nasc é.",
+    "scope": "Déanann na leibhéil seo cur síos ar TLS idir Yakyu Chat agus do fhreastalaí, ní ar chriptiú teachtaireachtaí ó cheann ceann ná ar naisc idir freastalaithe.",
+    "requirements": "Éilíonn leibhéil 1–3 aitheantas freastalaí fíoraithe, sraith sifir cheadaithe agus modh malartaithe eochracha ceadaithe. Is féidir le heochair iontaofa don chuntas seo aitheantas an fhreastalaí a fhíorú.",
+    "requirementsMobile": "Éilíonn leibhéil 1–3 aitheantas freastalaí fíoraithe, sraith sifir cheadaithe agus modh malartaithe eochracha ceadaithe. Is féidir le heochair iontaofa don chuntas seo aitheantas an fhreastalaí a fhíorú. Ní mór don nasc riachtanais chriptithe an leibhéil a chomhlíonadh fós.",
+    "level": "Leibhéal {{level}}",
+    "level1": "TLS 1.2 le malartú eochracha clasaiceach.",
+    "level2": "TLS 1.3 le malartú eochracha clasaiceach.",
+    "level3": "TLS 1.3 le malartú eochracha hibrideach iar-chandamach (clasaiceach agus ML-KEM).",
+    "level0": "Tugann leibhéal 0 rabhadh faoi algartam as feidhm; ní féidir é a roghnú mar íosleibhéal.",
+    "none": "Coinníonn sé an ghnáth-idirbheartaíocht gan riachtanas leibhéil TLS a chur leis.",
+    "accept1": "Glacann sé le leibhéil 1, 2 agus 3.",
+    "accept2": "Glacann sé le leibhéil 2 agus 3.",
+    "accept3": "Ní ghlacann sé ach le leibhéal 3.",
+    "availability": "Braitheann roghanna nua ar an méid is féidir leis an leagan seo den aip a fhorfheidhmiú, ní ar leibhéal an naisc reatha."
+  },
+  "pins": {
+    "pinChat": "Pionnáil an comhrá",
+    "unpinChat": "Díphionnáil an comhrá",
+    "pinRoom": "Pionnáil an seomra",
+    "unpinRoom": "Díphionnáil an seomra",
+    "pinned": "Pionnáilte"
   }
 }

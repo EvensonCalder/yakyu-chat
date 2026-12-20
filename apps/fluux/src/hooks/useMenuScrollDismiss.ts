@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_menu_scroll_dismiss
-// @hash sha256:eea7e6b797a11ec8
+// @hash sha256:5044fdff7cf61f7e
 // Dismisses an open fixed context menu on capture-phase scroll events only when scrolling actually moves the menu's anchor element (or the document), ignoring scrolls inside the menu itself or unrelated containers like a re-pinning message list.
 import { useEffect, type RefObject } from 'react'
 
@@ -40,8 +40,17 @@ export function useMenuScrollDismiss(
 ): void {
   useEffect(() => {
     if (!isOpen) return
+    const openingAnchor = anchorRef.current
+    const openedAt = openingAnchor?.getBoundingClientRect()
     const handleScroll = (event: Event) => {
-      if (scrollDismissesMenu(event.target, menuRef.current, anchorRef.current)) close()
+      const anchor = anchorRef.current
+      if (!scrollDismissesMenu(event.target, menuRef.current, anchor)) return
+      // WebKit can deliver a scroll that already positioned the row before the menu opened.
+      if (anchor?.isConnected && anchor === openingAnchor && openedAt) {
+        const now = anchor.getBoundingClientRect()
+        if (now.left === openedAt.left && now.top === openedAt.top) return
+      }
+      close()
     }
     document.addEventListener('scroll', handleScroll, { capture: true })
     return () => document.removeEventListener('scroll', handleScroll, { capture: true })

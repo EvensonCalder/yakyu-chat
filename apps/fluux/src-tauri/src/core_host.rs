@@ -1,22 +1,23 @@
 // @scope.file tauri.core_host
-// @hash sha256:f7651cd063d0ed03
+// @hash sha256:a7ed772665c855ea
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.runtime sha256:3bc9d7a087455320
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default tauri.notifications.mod sha256:0d8c9ddff7829133
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.session sha256:35e442692f07d00c
-// @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
+// @ref default yakyu_core.session sha256:1373f37626796b03
+// @ref default tauri.openpgp_storage sha256:65e381ded7a118cf
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
-// @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
+// @ref default yakyu_openpgp.backup sha256:aa1948a5e2febb01
 // @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
-// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
+// @ref default yakyu_xmpp.transport_native sha256:d36576d6a41edeee
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref default yakyu_core.e2ee sha256:33d599a9f519f583
 // @ref.ignore yakyu_cli.config : AtomicU64::load is std::sync::atomic, not yakyu_cli.config.
 // @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)] concurrency tests
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
+// @ref default yakyu_xmpp.trust sha256:3e6bd00ed7f66e06
 // Native Tauri host managing per-account isolated `AccountSession` slots with independent cancel-safe XMPP pump tasks (16-stanza burst draining, MUC join priority window deferring Phase-B bootstrap until `110`, buffered-event/50ms keepalive timeout grace, and non-blocking background reconnect dials), zero-migration OpenPGP key vault bridge (`TauriKeyVaultBackend` over `<app_data>/openpgp/<sanitized_jid>.tsk.asc` + OS keychain), lightweight lock-free local-read fast paths, `spawn_blocking` native OS notification delivery for unfocused/minimized/headless windows, headless macOS Dock & tray unread badge synchronization, IPC commands, and resident-account-gated desktop 30-second idle WebView destruction & on-demand recreation.
 
 use std::collections::HashMap;
@@ -696,7 +697,7 @@ struct AccountPumpState {
 enum BackgroundDialOutcome {
     Connected(yakyu_core::NativeTcpTransport),
     TimedOut,
-    Failed(String),
+    Failed(CoreError),
 }
 
 struct DialResult {
@@ -1170,6 +1171,8 @@ pub struct YakyuCoreHost {
     fast_handles: Arc<StdMutex<HashMap<String, AccountFastHandles>>>,
     data_dir: PathBuf,
     key_vault: Arc<TauriKeyVaultBackend>,
+    trusted_certs: Arc<yakyu_core::trust::TrustedStore>,
+    pending_cert_reviews: Arc<yakyu_core::trust::PendingReviews>,
     idle: Arc<StdMutex<IdleWebViewController>>,
     #[cfg(any(desktop, test))]
     idle_destroy_opt_in: Arc<AtomicBool>,
@@ -1206,9 +1209,16 @@ impl Drop for YakyuCoreHost {
 
 impl YakyuCoreHost {
     /// Construct a new host storing per-account SQLite DBs under `data_dir` and sharing
-    /// Tauri's production OpenPGP key vault under `<app_data_dir>/openpgp` + OS keychain.
+    /// Tauri's production OpenPGP key vault under `<app_data_dir>/openpgp` + OS keychain,
+    /// plus native SPKI server pins in `<app_data_dir>/trusted-certificates.json`.
     pub fn new(data_dir: PathBuf, app_data_dir: PathBuf) -> Self {
-        Self::with_key_vault(data_dir, Arc::new(TauriKeyVaultBackend::new(app_data_dir)))
+        let trusted_certs_path =
+            app_data_dir.join(yakyu_core::trust::TRUSTED_CERTIFICATES_FILE_NAME);
+        Self::with_key_vault_and_trust(
+            data_dir,
+            Arc::new(TauriKeyVaultBackend::new(app_data_dir)),
+            Arc::new(yakyu_core::trust::TrustedStore::open(trusted_certs_path)),
+        )
     }
 
     /// Pre-warm the OpenPGP key vault for `jid` (and OS native TLS root certificates) during
@@ -1221,7 +1231,21 @@ impl YakyuCoreHost {
         }
     }
 
+    #[cfg(test)]
     fn with_key_vault(data_dir: PathBuf, key_vault: Arc<TauriKeyVaultBackend>) -> Self {
+        let trusted_certs_path = data_dir.join(yakyu_core::trust::TRUSTED_CERTIFICATES_FILE_NAME);
+        Self::with_key_vault_and_trust(
+            data_dir,
+            key_vault,
+            Arc::new(yakyu_core::trust::TrustedStore::open(trusted_certs_path)),
+        )
+    }
+
+    fn with_key_vault_and_trust(
+        data_dir: PathBuf,
+        key_vault: Arc<TauriKeyVaultBackend>,
+        trusted_certs: Arc<yakyu_core::trust::TrustedStore>,
+    ) -> Self {
         #[cfg(any(desktop, test))]
         let idle_destroy_opt_in = std::env::var("YAKYU_IDLE_WEBVIEW_DESTROY")
             .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "TRUE"));
@@ -1235,6 +1259,8 @@ impl YakyuCoreHost {
             fast_handles: Arc::new(StdMutex::new(HashMap::new())),
             data_dir,
             key_vault,
+            trusted_certs,
+            pending_cert_reviews: Arc::new(yakyu_core::trust::PendingReviews::new()),
             idle: Arc::new(StdMutex::new(IdleWebViewController::new())),
             #[cfg(any(desktop, test))]
             idle_destroy_opt_in: Arc::new(AtomicBool::new(idle_destroy_opt_in)),
@@ -1295,7 +1321,11 @@ impl YakyuCoreHost {
         pairs
     }
 
-    fn insert_slot(&self, bare: String, session: AccountSession) -> Arc<AccountSlot> {
+    fn insert_slot(&self, bare: String, mut session: AccountSession) -> Arc<AccountSlot> {
+        session.set_tls_trust(
+            Arc::clone(&self.trusted_certs),
+            Arc::clone(&self.pending_cert_reviews),
+        );
         let synced_seq = self.event_bus.current_seq();
         let snapshot_meta = session.export_snapshot_meta();
         let handles = AccountFastHandles {
@@ -1736,10 +1766,90 @@ impl YakyuCoreHost {
         }
     }
 
+    fn attach_trust_context(
+        &self,
+        net_cfg: &mut yakyu_core::NativeTransportConfig,
+        account_jid: &str,
+        window_label: &str,
+        approval_challenge: Option<String>,
+    ) {
+        net_cfg.trust_context = Some(yakyu_core::trust::NativeTlsTrustContext {
+            account_jid: account_jid.to_owned(),
+            domain: net_cfg.domain.clone(),
+            window_label: window_label.to_owned(),
+            approval_challenge,
+            store: Arc::clone(&self.trusted_certs),
+            reviews: Arc::clone(&self.pending_cert_reviews),
+        });
+    }
+
+    /// Return the latest refused certificate review for `account` bound to `window_label`.
+    pub fn get_certificate_review(
+        &self,
+        window_label: &str,
+        account: &str,
+    ) -> Result<Option<yakyu_core::trust::ReviewSummary>, String> {
+        Ok(self
+            .pending_cert_reviews
+            .review_summary_for(account, window_label))
+    }
+
+    /// Approve the active refused certificate challenge for `account` in `window_label` when
+    /// `fingerprint` matches the presented SPKI SHA-256 digest (nothing is persisted yet).
+    pub fn trust_certificate(
+        &self,
+        window_label: &str,
+        account: &str,
+        challenge: &str,
+        fingerprint: &str,
+    ) -> Result<(), String> {
+        self.pending_cert_reviews
+            .approve(account, window_label, challenge, fingerprint)
+    }
+
+    /// Withdraw either a specific challenge or all pending certificate reviews/approvals for `account`.
+    pub fn withdraw_certificate_review(
+        &self,
+        account: &str,
+        challenge: Option<&str>,
+    ) -> Result<(), String> {
+        match challenge {
+            Some(c) => self.pending_cert_reviews.withdraw(account, c),
+            None => self.pending_cert_reviews.withdraw_all(account),
+        }
+        Ok(())
+    }
+
+    /// Return the account's persisted trusted certificate/SPKI pin summary, failing closed on storage errors.
+    pub fn get_trusted_certificate(
+        &self,
+        account: &str,
+    ) -> Result<Option<yakyu_core::trust::TrustedSummary>, String> {
+        self.trusted_certs.get_summary(account)
+    }
+
+    /// Forget the account's persisted trusted certificate/SPKI pin and clear pending reviews.
+    pub fn forget_trusted_certificate(&self, account: &str) -> Result<(), String> {
+        self.trusted_certs
+            .forget(account, &self.pending_cert_reviews)
+    }
+
     /// Dispatch a parsed `CoreCommand` to its isolated per-account [`AccountSession`], wiring
     /// `CoreCommand::AddAccount` to Tauri's [`TauriKeyVaultBackend`] for zero-migration
     /// OpenPGP key continuity (`<app_data>/openpgp/<sanitized_jid>.tsk.asc` + OS keychain).
+    #[allow(dead_code)]
     pub async fn dispatch_command(&self, cmd: CoreCommand) -> CoreResult<Value> {
+        self.dispatch_command_with_window(cmd, None).await
+    }
+
+    /// Like [`Self::dispatch_command`], binding any interactive TLS certificate review or
+    /// approval consumption to `window_label` (defaulting to [`MAIN_WINDOW_LABEL`]).
+    pub async fn dispatch_command_with_window(
+        &self,
+        cmd: CoreCommand,
+        window_label: Option<&str>,
+    ) -> CoreResult<Value> {
+        let effective_window = window_label.unwrap_or(MAIN_WINDOW_LABEL);
         // Fast path: pure local vault & SQLite commands bypass every session mutex completely
         // so UI reads/drafts never block behind slow network IQs!
         if let Some(fast_res) = self.try_dispatch_local_fast_path(&cmd).await {
@@ -1789,7 +1899,9 @@ impl YakyuCoreHost {
                 )));
             }
             let dial_cfg = if auto_connect {
-                Some(yakyu_core::runtime::build_native_transport_config(&session)?)
+                let mut cfg = yakyu_core::runtime::build_native_transport_config(&session)?;
+                self.attach_trust_context(&mut cfg, &bare, effective_window, None);
+                Some(cfg)
             } else {
                 None
             };
@@ -1941,12 +2053,19 @@ impl YakyuCoreHost {
 
         // 3-phase dial-outside-lock for `CoreCommand::Connect` so DNS/TCP/TLS connect
         // NEVER stalls sibling accounts or local IPC commands!
-        if let CoreCommand::Connect { ref account_jid } = cmd {
+        if let CoreCommand::Connect {
+            ref account_jid,
+            ref certificate_approval,
+        } = cmd
+        {
             enum ConnectPlan {
                 AlreadyConnected(Value),
                 Dial(yakyu_core::NativeTransportConfig),
             }
             let bare = canonical_bare_jid(account_jid);
+            if certificate_approval.is_none() {
+                self.pending_cert_reviews.withdraw_all(&bare);
+            }
             let slot = self.require_slot(&bare)?;
             let gen_before = self.disconnect_generation(&bare);
             let plan = {
@@ -1967,7 +2086,14 @@ impl YakyuCoreHost {
                         "status": acc.status(),
                     }))
                 } else {
-                    ConnectPlan::Dial(yakyu_core::runtime::build_native_transport_config(acc)?)
+                    let mut cfg = yakyu_core::runtime::build_native_transport_config(acc)?;
+                    self.attach_trust_context(
+                        &mut cfg,
+                        &bare,
+                        effective_window,
+                        certificate_approval.clone(),
+                    );
+                    ConnectPlan::Dial(cfg)
                 }
             };
             let net_cfg = match plan {
@@ -2949,9 +3075,21 @@ impl YakyuCoreHost {
             }
 
             match yakyu_core::runtime::build_native_transport_config(acc) {
-                Ok(cfg) => cfg,
+                Ok(mut cfg) => {
+                    self.attach_trust_context(&mut cfg, account_jid, MAIN_WINDOW_LABEL, None);
+                    cfg
+                }
                 Err(err) => {
-                    self.record_reconnect_failure(account_jid, &err.to_string());
+                    if err.is_fatal_security_error() {
+                        self.mark_user_disconnected(account_jid);
+                        self.event_bus.emit(CoreEvent::Error {
+                            account_jid: Some(account_jid.to_owned()),
+                            code: err.code().to_owned(),
+                            message: err.to_string(),
+                        });
+                    } else {
+                        self.record_reconnect_failure(account_jid, &err.to_string());
+                    }
                     return;
                 }
             }
@@ -2972,7 +3110,7 @@ impl YakyuCoreHost {
             let outcome = tokio::select! {
                 res = yakyu_core::NativeTcpTransport::connect(&net_cfg) => match res {
                     Ok(transport) => BackgroundDialOutcome::Connected(transport),
-                    Err(err) => BackgroundDialOutcome::Failed(err.to_string()),
+                    Err(err) => BackgroundDialOutcome::Failed(CoreError::from(err)),
                 },
                 _ = tokio::time::sleep(RECONNECT_ATTEMPT_TIMEOUT) => BackgroundDialOutcome::TimedOut,
             };
@@ -3037,7 +3175,7 @@ impl YakyuCoreHost {
                 );
                 return;
             }
-            BackgroundDialOutcome::Failed(err_msg) => {
+            BackgroundDialOutcome::Failed(err) => {
                 let session_guard = slot.session.lock().await;
                 if self.disconnect_generation(&account_jid) != res.disconnect_gen
                     || !self.is_desired_connected(&account_jid)
@@ -3059,7 +3197,16 @@ impl YakyuCoreHost {
                         return;
                     }
                 }
-                self.record_reconnect_failure(&account_jid, &err_msg);
+                if err.is_fatal_security_error() {
+                    self.mark_user_disconnected(&account_jid);
+                    self.event_bus.emit(CoreEvent::Error {
+                        account_jid: Some(account_jid.clone()),
+                        code: err.code().to_owned(),
+                        message: err.to_string(),
+                    });
+                } else {
+                    self.record_reconnect_failure(&account_jid, &err.to_string());
+                }
                 return;
             }
             BackgroundDialOutcome::Connected(transport) => transport,
@@ -4240,6 +4387,7 @@ fn format_bridge_error(code: &str, message: impl Into<String>) -> String {
 #[tauri::command]
 pub async fn yakyu_core_dispatch(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     host: State<'_, Arc<YakyuCoreHost>>,
     command_json: String,
 ) -> Result<String, String> {
@@ -4254,7 +4402,10 @@ pub async fn yakyu_core_dispatch(
             | CoreCommand::MarkAllRead { .. }
     );
 
-    match host.dispatch_command(cmd).await {
+    match host
+        .dispatch_command_with_window(cmd, Some(window.label()))
+        .await
+    {
         Ok(value) => {
             if sync_badge_after {
                 host.sync_unread_badge_if_changed(&app, host.unread_total.load(Ordering::Relaxed));
@@ -4265,6 +4416,58 @@ pub async fn yakyu_core_dispatch(
         }
         Err(err) => Err(format_bridge_error(err.code(), err.to_string())),
     }
+}
+
+/// Return the newest refused server certificate for `account` bound to the calling window.
+#[tauri::command]
+pub fn get_certificate_review(
+    window: tauri::WebviewWindow,
+    state: State<'_, Arc<YakyuCoreHost>>,
+    account: String,
+) -> Result<Option<yakyu_core::trust::ReviewSummary>, String> {
+    state.get_certificate_review(window.label(), &account)
+}
+
+/// Approve the refused certificate once when `challenge`, window, and SPKI `fingerprint` match.
+/// Nothing is persisted here; the fresh retry handshake must prove the exact leaf first.
+#[tauri::command]
+pub fn trust_certificate(
+    window: tauri::WebviewWindow,
+    state: State<'_, Arc<YakyuCoreHost>>,
+    account: String,
+    challenge: String,
+    fingerprint: String,
+) -> Result<(), String> {
+    state.trust_certificate(window.label(), &account, &challenge, &fingerprint)
+}
+
+/// Withdraw a pending certificate review/approval (specific `challenge` or all for `account`).
+#[tauri::command]
+pub fn withdraw_certificate_review(
+    _window: tauri::WebviewWindow,
+    state: State<'_, Arc<YakyuCoreHost>>,
+    account: String,
+    challenge: Option<String>,
+) -> Result<(), String> {
+    state.withdraw_certificate_review(&account, challenge.as_deref())
+}
+
+/// Return the account's persisted trusted certificate/SPKI pin, failing closed on storage errors.
+#[tauri::command]
+pub fn get_trusted_certificate(
+    state: State<'_, Arc<YakyuCoreHost>>,
+    account: String,
+) -> Result<Option<yakyu_core::trust::TrustedSummary>, String> {
+    state.get_trusted_certificate(&account)
+}
+
+/// Forget the account's persisted trusted server key and return it to standard WebPKI verification.
+#[tauri::command]
+pub fn forget_trusted_certificate(
+    state: State<'_, Arc<YakyuCoreHost>>,
+    account: String,
+) -> Result<(), String> {
+    state.forget_trusted_certificate(&account)
 }
 
 /// Fetch a complete JSON-serialized `UiSnapshot` (all accounts or one `account_jid`) for

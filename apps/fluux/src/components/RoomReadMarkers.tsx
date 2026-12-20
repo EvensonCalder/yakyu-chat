@@ -1,6 +1,6 @@
 // @scope.file app.components.room_read_markers
-// @hash sha256:c206493a5fb48938
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @hash sha256:39e6da6e8bdcb6af
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // Room read-marker UI exporting the consent/disclosure switch (RoomReadSharing) and per-row read-receipt badge (RoomReadBadge) with a full-readers modal. Subscribes per row via useSyncExternalStore, measures localized name lists using hidden probes and ResizeObserver, and reconciles virtualized row layout whenever marker height appears or disappears.
 import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -18,7 +18,7 @@ type SharingPort = Pick<RoomReadMarkers, 'subscribe' | 'isEnabledFor' | 'setRoom
 // @scope app.rooms.read_sharing
 // @hash sha256:b40f7b59bc9f424a
 // @implements spec.rooms.read_sharing_ui sha256:0e598e058c479348
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // Keep consent independent of disclosure: associate sr-only privacy/Off consequences with the room switch via aria-describedby, expose privacy, Off, account-sync, and eligibility rules through a non-toggling InfoTooltip beside the label, and surface save failures inline; supports compact rendering inside the room's secondary submenu.
 export function RoomReadSharing({ markers, roomJid, compact = false }: { markers: SharingPort; roomJid: string; compact?: boolean }) {
   const { t } = useTranslation()
@@ -88,20 +88,37 @@ export function RoomReadSharing({ markers, roomJid, compact = false }: { markers
   )
 }
 
+type RoomSharingState = ReturnType<RoomReadMarkers['sharingState']> & { foregroundPending?: boolean }
+
+export function roomReadMarkerPresentation(markers: Pick<RoomReadMarkers, 'sharingState'>, roomJid: string) {
+  const consent = markers.sharingState(roomJid) as RoomSharingState
+  if (consent.enabled) return 'show'
+  return consent.foregroundPending ? 'reserve' : 'hide'
+}
+
+const noReaders: readonly RoomReader[] = []
+
 /** Per-row subscriptions keep peer advances out of the message-body render path. */
 export const RoomReadBadge = memo(function RoomReadBadge({ markers, roomJid, row }: {
-  markers: Pick<RoomReadMarkers, 'subscribe' | 'readers' | 'isEnabledFor'>; roomJid: string; row: MessageRowRef
+  markers: Pick<RoomReadMarkers, 'subscribe' | 'readers' | 'sharingState'>; roomJid: string; row: MessageRowRef
 }) {
   const { t, i18n } = useTranslation()
-  const read = useCallback(() => markers.readers(roomJid, row), [markers, roomJid, row])
+  const read = useCallback(() => {
+    const presentation = roomReadMarkerPresentation(markers, roomJid)
+    return presentation === 'show' ? markers.readers(roomJid, row) : presentation
+  }, [markers, roomJid, row])
   const reconcileRowLayout = useContext(RowLayoutContext)
-  const snapshot = useSyncExternalStore(markers.subscribe, read)
-  const readSharing = useCallback(() => markers.isEnabledFor(roomJid), [markers, roomJid])
-  const sharing = useSyncExternalStore(markers.subscribe, readSharing)
+  const view = useSyncExternalStore(markers.subscribe, read)
+  const sharing = typeof view !== 'string'
+  const snapshot = sharing ? view : noReaders
+  const [lineHeight, setLineHeight] = useState(0)
+  const reservedHeight = view === 'reserve' ? lineHeight : 0
+  const hasLine = snapshot.length > 0 || reservedHeight > 0
+  if (!hasLine && lineHeight) setLineHeight(0)
   const hadLine = useRef(false)
   useLayoutEffect(() => {
-    if (snapshot.length || hadLine.current) reconcileRowLayout?.()
-    hadLine.current = snapshot.length > 0
+    if (hasLine || hadLine.current) reconcileRowLayout?.()
+    hadLine.current = hasLine
   })
   useLayoutEffect(() => () => {
     // A removed marker has no post-commit effect. This microtask runs after
@@ -138,6 +155,7 @@ export const RoomReadBadge = memo(function RoomReadBadge({ markers, roomJid, row
         if (node.getBoundingClientRect().width <= available) fit = Number(node.dataset.names)
       }
       setFitting(previous => previous === fit ? previous : fit)
+      setLineHeight(element.getBoundingClientRect().height)
     }
     const observer = new ResizeObserver(() => {
       measure()
@@ -162,6 +180,9 @@ export const RoomReadBadge = memo(function RoomReadBadge({ markers, roomJid, row
     })
   }, [openReaders])
 
+  // Keep only the former line's geometry until a fresh decision arrives.
+  // Removing its names and controls must not change virtual row measurements.
+  if (reservedHeight) return <div aria-hidden="true" style={{ height: reservedHeight }} />
   if (!sharing || !readers.length && !openReaders) return null
   return (
     <>
@@ -171,6 +192,7 @@ export const RoomReadBadge = memo(function RoomReadBadge({ markers, roomJid, row
           <span className="italic">{label}</span>
           {count > 0 && <span data-read-marker-names className="break-words min-w-0">{list(count)}</span>}
           {count < readers.length && <button type="button"
+            data-read-marker-opener
             onClick={event => { event.currentTarget.focus({ preventScroll: true }); setOpenReaders(readers) }}
             aria-label={`${overflow(count)}: ${t('readMarkers.readers', { names: readers.map(reader => reader.nick).join(', ') })}`}
             className="focus-ring-inset inline-flex min-h-7 min-w-0 items-center rounded-sm underline underline-offset-2 break-words text-start hover:text-fluux-text">

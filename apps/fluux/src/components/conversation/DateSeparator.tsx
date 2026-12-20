@@ -1,8 +1,9 @@
 // @scope.file app.components.conversation.date_separator
-// @hash sha256:ff83427bff523ff2
+// @hash sha256:809b2957b1051953
 // @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // Exports shared date pill styling/buttons (DatePill, DATE_PILL_CLASSES, DATE_PILL_BUTTON_CLASSES) and the centered inline DateSeparator between day groups. Subscribes to local day rollovers so relative labels update past midnight and stops Enter/Space propagation from triggering list selection or type-to-focus.
+import type { Ref } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { formatDateHeader } from '@/utils/dateFormat'
@@ -20,15 +21,16 @@ export const DATE_PILL_CLASSES =
 export const DATE_PILL_BUTTON_CLASSES = 'group inline-flex items-center justify-center rounded-full cursor-pointer tap-target focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fluux-brand'
 
 /** A date pill: a button opening jump to date at its day when `onSelect` is given, plain text otherwise. */
-export function DatePill({ date, label, className = '', onSelect, tabIndex }: {
+export function DatePill({ date, label, className = '', onSelect, tabIndex, capsuleRef }: {
   date: string
   label: string
   className?: string
   onSelect?: (date: string) => void
   tabIndex?: number
+  capsuleRef?: Ref<HTMLSpanElement>
 }) {
   const { t } = useTranslation()
-  if (!onSelect) return <span className={`${DATE_PILL_CLASSES} ${className}`}>{label}</span>
+  if (!onSelect) return <span ref={capsuleRef} className={`${DATE_PILL_CLASSES} ${className}`}>{label}</span>
   return (
     <button
       type="button"
@@ -43,7 +45,7 @@ export function DatePill({ date, label, className = '', onSelect, tabIndex }: {
       aria-label={t('chat.jumpToDate.fromPill', { date: label })}
       className={DATE_PILL_BUTTON_CLASSES}
     >
-      <span className={`${DATE_PILL_CLASSES} gap-1.5 transition-colors group-hover:text-fluux-text group-hover:border-fluux-muted group-active:bg-fluux-hover ${className}`}>
+      <span ref={capsuleRef} className={`${DATE_PILL_CLASSES} gap-1.5 transition-colors group-hover:text-fluux-text group-hover:border-fluux-muted group-active:bg-fluux-hover ${className}`}>
         <CalendarDays aria-hidden="true" className="size-3 shrink-0" />
         {label}
       </span>

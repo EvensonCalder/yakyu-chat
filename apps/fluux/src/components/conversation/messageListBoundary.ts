@@ -1,7 +1,7 @@
 // @scope.file app.components.conversation.message_list_boundary
-// @hash sha256:05da6f74b94f907a
+// @hash sha256:93251dc978a7d629
 // Defines the public contract between conversation views and MessageList (ConversationTimeline, ReadMarkers, MessageTargetRequest, StaticRows, MessageListProps, and imperative MessageListHandle), keeping raw scroll elements and internal at-bottom flags encapsulated inside the list.
-import type { ReactNode, Ref } from 'react'
+import type { Context, ReactNode, Ref } from 'react'
 import type { BaseMessage, GapInterval, MessageRowRef } from '@fluux/sdk'
 import type { CopyMessageMeta } from '@/utils/buildCopyText'
 import type { ViewportMetrics } from '@/utils/viewportMetrics'
@@ -155,7 +155,7 @@ export interface MessageListProps<T extends BaseMessage> {
    */
   formatMessageForCopy?: (message: T) => CopyMessageMeta
   /** Users currently typing, and how to display one. */
-  typing?: { users: string[]; format?: (user: string) => string }
+  typing?: { users: string[] | Context<string[]>; format?: (user: string) => string }
   /** ID of the last message sent by the user (for send animation). */
   lastSentMessageId?: string | null
   /** Shown instead of the list while the first load runs. */

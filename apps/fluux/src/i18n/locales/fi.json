@@ -64,10 +64,38 @@
         "expired": "Palvelimen sertifikaatti on vanhentunut. Ota yhteyttä palvelimen ylläpitäjään. Jos osoite on väärä, muokkaa alla olevaa palvelinkenttää.",
         "nameMismatch": "Palvelimen sertifikaatti on myönnetty eri isäntänimelle. Tarkista alla oleva palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään.",
         "untrusted": "Palvelimen sertifikaatti on itse allekirjoitettu tai tuntemattoman viranomaisen myöntämä, joten siihen ei voi luottaa. Tarkista palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään.",
-        "generic": "Palvelimen turvasertifikaattia ei voitu varmentaa. Tarkista alla oleva palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään."
+        "generic": "Palvelimen turvasertifikaattia ei voitu varmentaa. Tarkista alla oleva palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään.",
+        "retryLeaf": "Palvelin ei esittänyt juuri tarkistamaasi varmennetta. Muodosta yhteys uudelleen ja tarkista nykyinen varmenne.",
+        "changed": "Palvelimen turvasertifikaattia ei voitu varmentaa. Tarkista alla oleva palvelimen osoite tai ota yhteyttä palvelimen ylläpitäjään."
       }
     },
-    "advancedMode": "Edistynyt tila"
+    "advancedMode": "Edistynyt tila",
+    "certificate": {
+      "keyChangedTitle": "Palvelimen avain on vaihtunut",
+      "trustedKey": "Luotettu palvelimen avain",
+      "forgetKey": "Unohda palvelimen avain",
+      "mobileIntro": "Vertaa SHA-256-sormenjälkeä palvelimen ylläpitäjältä luotettavan kanavan kautta saamaasi sormenjälkeen. Älä kopioi tässä näkyvää sormenjälkeä.",
+      "review": "Tarkista sertifikaatti",
+      "intro": "Vertaa palvelimen avaimen sormenjälkeä ylläpitäjältä saamaasi sormenjälkeen.",
+      "account": "Tili",
+      "domain": "Palvelin",
+      "address": "Osoite",
+      "validity": "Voimassa {{from}} – {{to}}",
+      "fingerprint": "Palvelimen avaimen sormenjälki (SHA-256)",
+      "paste": "Sormenjälki palvelimen ylläpitäjältä (valinnainen)",
+      "risk": "Jos et vertaa sormenjälkiä, yhteyden sieppaaja voi tarjota toisen avaimen.",
+      "mismatch": "Sormenjälki ei täsmää.",
+      "trust": "Luota ja yritä uudelleen",
+      "cancel": "Peruuta",
+      "changedTitle": "Sertifikaatti muuttui",
+      "trusted": "Sertifikaatti, johon luotit",
+      "sent": "Sertifikaatti, jonka palvelin lähetti",
+      "forget": "Unohda sertifikaatti",
+      "forgotten": "Seuraavassa kirjautumisessa käytetään tavallisia sertifikaattitarkistuksia.",
+      "notReviewable": "Tämä sertifikaatti on vanhentunut tai myönnetty toiselle nimelle, joten siihen ei voi luottaa.",
+      "failed": "Tätä vaihetta ei voitu suorittaa: {{error}}"
+    },
+    "browserTlsHint": "Selaimesi hallitsee suojattujen WebSocket-yhteyksien (wss://) TLS:ää. Yakyu Chat ei voi asettaa vähimmäistasoa tässä."
   },
   "sidebar": {
     "updateAvailable": "Päivitys saatavilla",
@@ -965,7 +993,9 @@
       "deleteConfirmTitle": "Poistetaanko {{count}} viestiä?",
       "deleteConfirmBody": "Tämä poistaa valitut viestit kaikilta keskustelussa.",
       "deletePartialFailed": "{{count}} viestin poistaminen epäonnistui"
-    }
+    },
+    "originalMessageNotFound": "Alkuperäistä viestiä ei löytynyt",
+    "fileTypeText": "Tekstitiedosto"
   },
   "dates": {
     "today": "Tänään",
@@ -1018,7 +1048,8 @@
       "storage": "Tähän laitteeseen välimuistiin tallennettu media ja sen viemä tila.",
       "updates": "Pidä Yakyu Chat ajan tasalla.",
       "mcp": "Paikallisen Claude-sillan asetukset.",
-      "advanced": "Kehittäjätyökalut ja vianmääritys."
+      "advanced": "Kehittäjätyökalut ja vianmääritys.",
+      "about": "Versio, koontitiedot ja ohjelinkit."
     },
     "groups": {
       "general": "Yleiset",
@@ -1584,7 +1615,9 @@
       "enable": "Ota edistynyt tila käyttöön",
       "enableDescription": "Näyttää yhteys- ja diagnostiikkatyökalut.",
       "disableDescription": "Poista edistynyt tila käytöstä piilottaaksesi tämän osion.",
-      "disable": "Poista edistynyt tila käytöstä"
+      "disable": "Poista edistynyt tila käytöstä",
+      "consoleSettingsLocation": "Ota edistynyt tila käyttöön ja valitse tässä Näytä konsoli tai käytä komentopalettia.",
+      "minimumLocation": "Pienin yhteystaso näkyy kirjautumisnäytössä ja kirjautumisen jälkeen kohdassa Yhteys kohdassa Profiili › Tili."
     },
     "systemTray": {
       "title": "Ilmaisinalue",
@@ -1697,7 +1730,7 @@
       "version": "TLS-versio",
       "suite": "Salausmenetelmäyhdistelmä",
       "group": "Avaintenvaihtoryhmä",
-      "identity": "Palvelimen henkilöllisyyden varmentaminen",
+      "identity": "Palvelimen henkilöllisyys",
       "identity_verified": "Varmennettu",
       "identity_bypassed": "Ohitettu",
       "identity_unknown": "Ei saatavilla",
@@ -1705,7 +1738,8 @@
       "retired-draft": "Käytöstä poistettu avaintenvaihdon luonnos; ei välttämättä murrettu",
       "prohibited-rc4": "RFC 7465:n kieltämä RC4-yhdistelmä",
       "hybridNote": "Taso 3 koskee avaintenvaihtoa, ei palvelimen kvanttiturvallista todennusta.",
-      "reportingOnly": "Aktiivisen yhteyden taso on erillinen valitusta vähimmäistasosta."
+      "reportingOnly": "Aktiivisen yhteyden taso on erillinen valitusta vähimmäistasosta.",
+      "identity_pinned": "Luotettu palvelimen avain"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1719,7 +1753,10 @@
     "company": "Yritys",
     "email": "Sähköposti",
     "country": "Maa",
-    "saveFieldError": "Profiilitiedon tallennus epäonnistui"
+    "saveFieldError": "Profiilitiedon tallennus epäonnistui",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Luotettu sertifikaatti",
+    "trustedCertificateDescription": "Luotit tähän palvelimen sertifikaattiin verkkotunnukselle {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP-konsoli",
@@ -1830,7 +1867,9 @@
     "createQuickChat": "Luo pikakeskustelu",
     "goTo": "Siirry...",
     "closeModalPanelBlur": "Sulje ikkuna/paneeli/poista tarkennus",
-    "quitApp": "Sulje sovellus"
+    "quitApp": "Sulje sovellus",
+    "closeConversation": "Sulje keskustelu",
+    "togglePin": "Kiinnitä keskustelu tai poista kiinnitys"
   },
   "upload": {
     "attachFile": "Liitä tiedosto",
@@ -2325,7 +2364,8 @@
   },
   "preview": {
     "fetchFailed": "Esikatselun hakeminen epäonnistui",
-    "loadFailed": "Esikatselun lataaminen epäonnistui"
+    "loadFailed": "Esikatselun lataaminen epäonnistui",
+    "archive": "Arkistotiedosto"
   },
   "download": {
     "failed": "Lataus epäonnistui"
@@ -2339,6 +2379,34 @@
     "description": "Koskee tätä tiliä tällä laitteella.",
     "invalid": "Tallennettu vähimmäistaso on virheellinen tai sitä ei tueta",
     "failureTitle": "Yhteyden vähimmäistaso ei täyty",
-    "failureBody": "Kirjautumistietoja ei lähetetty. Yritä uudelleen tai muokkaa palvelinta muuttamatta vähimmäistasoa."
+    "failureBody": "Kirjautumistietoja ei lähetetty. Yritä uudelleen tai muokkaa palvelinta muuttamatta vähimmäistasoa.",
+    "level1Option": "Taso 1 tai korkeampi — TLS 1.2+",
+    "level2Option": "Taso 2 tai korkeampi — TLS 1.3",
+    "level3Option": "Vain taso 3 — Hybridi-TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "Tietoja TLS-tasoista",
+    "minimumTitle": "Tietoja vähimmäistasoista",
+    "rule": "Jos asetat vähimmäistason, Yakyu Chat estää kirjautumisen, kun yhteys ei täytä sitä.",
+    "scope": "Nämä tasot kuvaavat TLS-yhteyttä Yakyu Chatin ja palvelimesi välillä, eivät viestien päästä päähän -salausta tai palvelinten välisiä yhteyksiä.",
+    "requirements": "Tasot 1–3 edellyttävät varmennettua palvelimen identiteettiä, hyväksyttyä salausmenetelmäyhdistelmää ja hyväksyttyä avaintenvaihtomenetelmää. Tälle tilille luotettu avain voi varmentaa palvelimen identiteetin.",
+    "requirementsMobile": "Tasot 1–3 edellyttävät varmennettua palvelimen identiteettiä, hyväksyttyä salausmenetelmäyhdistelmää ja hyväksyttyä avaintenvaihtomenetelmää. Tälle tilille luotettu avain voi varmentaa palvelimen identiteetin. Yhteyden on silti täytettävä tason salausvaatimukset.",
+    "level": "Taso {{level}}",
+    "level1": "TLS 1.2 klassisella avaintenvaihdolla.",
+    "level2": "TLS 1.3 klassisella avaintenvaihdolla.",
+    "level3": "TLS 1.3 hybridillä kvanttiturvallisella avaintenvaihdolla (klassinen ja ML-KEM).",
+    "level0": "Taso 0 varoittaa vanhentuneesta algoritmista; sitä ei voi valita vähimmäistasoksi.",
+    "none": "Säilyttää normaalin neuvottelun lisäämättä TLS-tasovaatimusta.",
+    "accept1": "Hyväksyy tasot 1, 2 ja 3.",
+    "accept2": "Hyväksyy tasot 2 ja 3.",
+    "accept3": "Hyväksyy vain tason 3.",
+    "availability": "Uudet valinnat riippuvat siitä, mitä tämä sovellusversio voi vaatia, eivät nykyisen yhteyden tasosta."
+  },
+  "pins": {
+    "pinChat": "Kiinnitä keskustelu",
+    "unpinChat": "Poista keskustelun kiinnitys",
+    "pinRoom": "Kiinnitä huone",
+    "unpinRoom": "Poista huoneen kiinnitys",
+    "pinned": "Kiinnitetty"
   }
 }

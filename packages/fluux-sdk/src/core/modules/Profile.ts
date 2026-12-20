@@ -6,7 +6,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
 // @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
-// @ref default sdk.utils.image_type sha256:5f6ab632f44f3f5e
+// @ref default sdk.utils.image_type sha256:a557ee6d7d41d80e
 // @ref default sdk.utils.unanswered_lookups sha256:4446376b64d6fce2
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Manages user and room profiles across XEP-0084 PEP avatars, XEP-0054 vCard-temp metadata/avatars, XEP-0172 nicknames, private PEP appearance settings, and XEP-0077 password changes. Coordinates avatar blob caching, negative vCard caching, bounded retry scheduling, and session password adoption.

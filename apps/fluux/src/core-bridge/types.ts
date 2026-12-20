@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.types
-// @hash sha256:07824e938d7281c3
+// @hash sha256:5bf56c8b3a2a2404
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // Canonical TypeScript types mirroring `crates/yakyu-core/src/protocol.rs` (exact serde JSON wire format), unified `CoreBridge` interface, structured error normalization, and Web Worker RPC envelopes shared identically by Tauri desktop/mobile and Web/PWA builds. Intentionally excludes CLI-only plaintext history export.
 
 import type { ConnectionSecurity } from '@fluux/sdk'
@@ -479,6 +479,24 @@ export interface UploadFileResult {
   pendingPayloadBase64?: string
 }
 
+export interface PinnedConversationItem {
+  jid: string
+  type: 'chat' | 'room'
+}
+
+export interface FetchPinnedConversationsResponse {
+  status: 'ok' | 'absent' | 'refused' | 'unavailable'
+  found: boolean
+  items: PinnedConversationItem[]
+  condition?: string
+}
+
+export interface PublishPinnedConversationsResponse {
+  published: boolean
+  refused?: boolean
+  condition?: string
+}
+
 export interface UploadSlotResponse {
   putUrl: string
   getUrl: string
@@ -589,7 +607,7 @@ export type CoreCommand =
       preserve_openpgp_keys?: boolean
       invalidate_fast_token?: boolean
     }
-  | { type: 'connect'; account_jid: string }
+  | { type: 'connect'; account_jid: string; certificate_approval?: string }
   | { type: 'disconnect'; account_jid: string; invalidate_fast_token?: boolean }
   | { type: 'verifyConnection'; account_jid: string; force_ping?: boolean }
   | { type: 'setRawStanzaCapture'; account_jid: string; enabled: boolean }
@@ -881,6 +899,8 @@ export type CoreCommand =
     }
   | { type: 'removeSavedMessage'; account_jid: string; item_id: string }
   | { type: 'listSavedMessages'; account_jid: string }
+  | { type: 'fetchPinnedConversations'; account_jid: string }
+  | { type: 'publishPinnedConversations'; account_jid: string; items: PinnedConversationItem[] }
   // Conversation UX
   | {
       type: 'updateConversationPrefs'
@@ -1312,6 +1332,11 @@ export type CoreEvent =
       account_jid: string
       upserts?: SavedMessageItem[]
       removed_ids?: string[]
+    }
+  | {
+      type: 'pinnedConversationsUpdated'
+      account_jid: string
+      items?: PinnedConversationItem[]
     }
   | {
       type: 'serverCapabilitiesUpdated'

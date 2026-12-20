@@ -5670,7 +5670,7 @@ async fn lifecycle_disconnect_generation_rejects_stale_finish_background_dial_fa
             account_jid: jid.into(),
             dial_gen,
             disconnect_gen: old_disc_gen,
-            outcome: BackgroundDialOutcome::Failed("connection refused".into()),
+            outcome: BackgroundDialOutcome::Failed(CoreError::Internal("connection refused".into())),
         },
     )
     .await;
@@ -5811,7 +5811,7 @@ async fn lifecycle_finish_background_dial_failed_schedules_backoff_and_emits_rec
             account_jid: jid.into(),
             dial_gen,
             disconnect_gen: disc_gen,
-            outcome: BackgroundDialOutcome::Failed("DNS failure".into()),
+            outcome: BackgroundDialOutcome::Failed(CoreError::Internal("DNS failure".into())),
         },
     )
     .await;
@@ -5891,7 +5891,7 @@ async fn lifecycle_finish_background_dial_stale_dial_gen_is_ignored() {
             account_jid: jid.into(),
             dial_gen: active_gen + 77,
             disconnect_gen: disc_gen,
-            outcome: BackgroundDialOutcome::Failed("stale".into()),
+            outcome: BackgroundDialOutcome::Failed(CoreError::Internal("stale".into())),
         },
     )
     .await;
@@ -5910,6 +5910,7 @@ async fn lifecycle_connect_command_on_already_connected_account_returns_connecte
     let res = host
         .dispatch_command(CoreCommand::Connect {
             account_jid: jid.into(),
+            certificate_approval: None,
         })
         .await
         .expect("Connect on live account returns ok");
@@ -5924,6 +5925,7 @@ async fn lifecycle_connect_command_on_unknown_account_returns_account_not_found(
     let err = host
         .dispatch_command(CoreCommand::Connect {
             account_jid: "unknown@example.com".into(),
+            certificate_approval: None,
         })
         .await
         .expect_err("Connect on unknown account must fail");
@@ -8253,4 +8255,428 @@ async fn fast_path_build_snapshot_preferring_live_unknown_account_returns_accoun
         .await
         .expect_err("unknown account fast_handles snapshot must fail");
     assert!(matches!(err_fh, CoreError::AccountNotFound(_)));
+}
+
+// ============================================================================
+// Native SPKI SHA-256 Server Certificate Pinning E2E Tests (Direct TLS & STARTTLS)
+// ============================================================================
+
+mod cert_pinning_e2e_fixtures {
+    pub const ACCOUNT: &str = "alice@chat.fixture.test";
+    pub const SELF_SPKI: &str = "17596809a6250e4953dd25deaea73b75714fc09c7fa1e17b3602c61030f2eeb9";
+    pub const SELF_LEAF: &str = "5fac0a301a572ee320089b63b405d3ee34fe1e55f9958a8424a44461ccfc5b2a";
+    pub const SECOND_SPKI: &str =
+        "777b9c94e709e92fd79a380430f95c2ee2166d7dd298ca36b98dc4d13172284a";
+
+    pub const SELF_CERT: &str = "-----BEGIN CERTIFICATE-----\nMIIBizCCATKgAwIBAgIUaJAPBNK5LE4VnG4RWM9hFYtN72kwCgYIKoZIzj0EAwIw\nHDEaMBgGA1UEAwwRY2hhdC5maXh0dXJlLnRlc3QwIBcNMjAwMTAxMDAwMDAwWhgP\nMjEyMDAxMDEwMDAwMDBaMBwxGjAYBgNVBAMMEWNoYXQuZml4dHVyZS50ZXN0MFkw\nEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEQqqvf+u+rYy01aajpoyf0aZLjbnjDXxz\nC74wVwY1dEOl651KEUmpIC23Z+7mMtOkMxniv/PlVMz6LWGKCQ49MaNQME4wHQYD\nVR0OBBYEFE+iSWLs1N3y0g/RiuZSf/zN4rJkMA8GA1UdEwEB/wQFMAMBAf8wHAYD\nVR0RBBUwE4IRY2hhdC5maXh0dXJlLnRlc3QwCgYIKoZIzj0EAwIDRwAwRAIgfW4Z\nojM2ulLebZRAfuVtLaEB9aOt9U1ITigFq3S8mKgCIHAJpg7A0rGpbZSSNPtKqN4y\n7qwwB5qdxv83YHqhxHSJ\n-----END CERTIFICATE-----\n";
+    pub const SELF_KEY: &str = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgcnpwGkSrBLwkBDW0\nboOyj/MfKVxfOyKqyc3ofkYe5xGhRANCAARCqq9/676tjLTVpqOmjJ/RpkuNueMN\nfHMLvjBXBjV0Q6XrnUoRSakgLbdn7uYy06QzGeK/8+VUzPotYYoJDj0x\n-----END PRIVATE KEY-----\n";
+
+    pub const RENEWED_CERT: &str = "-----BEGIN CERTIFICATE-----\nMIIBSTCB76ADAgECAgEBMAoGCCqGSM49BAMCMBwxGjAYBgNVBAMMEWNoYXQuZml4\ndHVyZS50ZXN0MCAXDTIxMDEwMTAwMDAwMFoYDzIxMjEwMTAxMDAwMDAwWjAcMRow\nGAYDVQQDDBFjaGF0LmZpeHR1cmUudGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABEKqr3/rvq2MtNWmo6aMn9GmS4254w18cwu+MFcGNXRDpeudShFJqSAtt2fu\n5jLTpDMZ4r/z5VTM+i1higkOPTGjIDAeMBwGA1UdEQQVMBOCEWNoYXQuZml4dHVy\nZS50ZXN0MAoGCCqGSM49BAMCA0kAMEYCIQCtEIeOlSRBw75xT0N6eWUT7MFE+Gyn\nZNul4oV8pTetZAIhAIECsCQQVLMeqatWdPrA1gxgLxItXm71bKu5D30nD5kw\n-----END CERTIFICATE-----\n";
+
+    pub const SECOND_CERT: &str = "-----BEGIN CERTIFICATE-----\nMIIBjDCCATKgAwIBAgIUF37rgIKJrbQRcNR+qM2uqgIfWzowCgYIKoZIzj0EAwIw\nHDEaMBgGA1UEAwwRY2hhdC5maXh0dXJlLnRlc3QwIBcNMjAwMTAxMDAwMDAwWhgP\nMjEyMDAxMDEwMDAwMDBaMBwxGjAYBgNVBAMMEWNoYXQuZml4dHVyZS50ZXN0MFkw\nEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAED3Jom2Gw1TmlIMWApwHs2W3qi7QMlNdL\nxCVzKxL5pPeuyu8AjPOOWkJSl1ShVLa8DhHKn3lIQMqCbh2+zuLNUKNQME4wHQYD\nVR0OBBYEFIVPwiDR4fCSk59nRtXo+aEGrklyMA8GA1UdEwEB/wQFMAMBAf8wHAYD\nVR0RBBUwE4IRY2hhdC5maXh0dXJlLnRlc3QwCgYIKoZIzj0EAwIDSAAwRQIhAJ3T\nYoTiyjfx51nZK8Dtly1Ta79IBRMz+SEYfE+nT8bwAiAj4K78kT9tRkkuvThTTi1a\nGEZY6A2AY4fCn7LVTQQBxA==\n-----END CERTIFICATE-----\n";
+    pub const SECOND_KEY: &str = "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgneKnqDqIxd/jwf4b\npS+kj6bkfwf3EFs+5uigCtV3eb6hRANCAAQPcmibYbDVOaUgxYCnAezZbeqLtAyU\n10vEJXMrEvmk967K7wCM845aQlKXVKFUtrwOEcqfeUhAyoJuHb7O4s1Q\n-----END PRIVATE KEY-----\n";
+}
+
+fn build_test_tls_acceptor(cert_pem: &str, key_pem: &str) -> tokio_rustls::TlsAcceptor {
+    use rustls::pki_types::pem::PemObject;
+    let cert = rustls::pki_types::CertificateDer::from_pem_slice(cert_pem.as_bytes()).unwrap();
+    let key = rustls::pki_types::PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).unwrap();
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| {
+            #[allow(deprecated)]
+            Arc::new(rustls::crypto::ring::default_provider())
+        });
+    let mut cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert], key)
+        .unwrap();
+    cfg.alpn_protocols = vec![b"xmpp-client".to_vec()];
+    tokio_rustls::TlsAcceptor::from(Arc::new(cfg))
+}
+
+async fn run_minimal_xmpp_server_over_tls<S>(mut stream: S)
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+{
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut buf = [0u8; 4096];
+    let _ = stream.read(&mut buf).await;
+    let _ = stream
+        .write_all(
+            b"<?xml version='1.0'?><stream:stream from='chat.fixture.test' id='s1' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'><stream:features><mechanisms xmlns='urn:ietf:params:xml:ns:xmpp-sasl'><mechanism>PLAIN</mechanism></mechanisms></stream:features>",
+        )
+        .await;
+    let _ = stream.flush().await;
+
+    // Read <auth mechanism='PLAIN'>
+    let n = stream.read(&mut buf).await.unwrap_or(0);
+    if n == 0 {
+        return;
+    }
+    let _ = stream
+        .write_all(b"<success xmlns='urn:ietf:params:xml:ns:xmpp-sasl'/>")
+        .await;
+    let _ = stream.flush().await;
+
+    // Read post-auth stream open
+    let n = stream.read(&mut buf).await.unwrap_or(0);
+    if n == 0 {
+        return;
+    }
+    let _ = stream
+        .write_all(
+            b"<?xml version='1.0'?><stream:stream from='chat.fixture.test' id='s2' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'><stream:features><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/></stream:features>",
+        )
+        .await;
+    let _ = stream.flush().await;
+
+    // Read <iq ...><bind .../></iq> and reply with bound JID, then reply to any bootstrap IQs cleanly.
+    let mut pending = String::new();
+    while let Ok(n) = stream.read(&mut buf).await {
+        if n == 0 {
+            break;
+        }
+        pending.push_str(&String::from_utf8_lossy(&buf[..n]));
+        if pending.contains("<bind") {
+            let id = extract_xml_attr(&pending, "id").unwrap_or_else(|| "bind-1".into());
+            let reply = format!(
+                "<iq type='result' id='{id}'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'><jid>alice@chat.fixture.test/test</jid></bind></iq>"
+            );
+            let _ = stream.write_all(reply.as_bytes()).await;
+            let _ = stream.flush().await;
+            pending.clear();
+            // Keep socket open briefly so client bootstrap/disconnect runs cleanly.
+            continue;
+        }
+        if pending.contains("</stream:stream>") {
+            let _ = stream.write_all(b"</stream:stream>").await;
+            let _ = stream.flush().await;
+            break;
+        }
+        // Answer any other IQ with service-unavailable so bootstrap doesn't wait.
+        while let Some(iq_start) = pending.find("<iq") {
+            let Some(iq_end) = pending[iq_start..].find("</iq>") else {
+                break;
+            };
+            let iq_xml = pending[iq_start..iq_start + iq_end + 5].to_owned();
+            pending.drain(..iq_start + iq_end + 5);
+            if let Some(id) = extract_xml_attr(&iq_xml, "id") {
+                let err_reply = format!(
+                    "<iq type='error' id='{id}'><error type='cancel'><service-unavailable xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error></iq>"
+                );
+                let _ = stream.write_all(err_reply.as_bytes()).await;
+                let _ = stream.flush().await;
+            }
+        }
+    }
+}
+
+fn extract_xml_attr(xml: &str, name: &str) -> Option<String> {
+    for quote in ['\'', '"'] {
+        let needle = format!("{name}={quote}");
+        if let Some(idx) = xml.find(&needle) {
+            let rest = &xml[idx + needle.len()..];
+            if let Some(end) = rest.find(quote) {
+                return Some(rest[..end].to_owned());
+            }
+        }
+    }
+    None
+}
+
+#[tokio::test]
+async fn e2e_direct_tls_spki_pinning_review_renew_rotate_and_forget() {
+    use cert_pinning_e2e_fixtures as fx;
+    use yakyu_core::trust::{ReviewKind, Route};
+
+    let (_dir, host, _, _) = make_host("e2e-direct-tls-pin");
+
+    // Listener serving a dynamic acceptor we can swap between SELF -> RENEWED -> SECOND.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let active_acceptor = Arc::new(StdMutex::new(build_test_tls_acceptor(
+        fx::SELF_CERT,
+        fx::SELF_KEY,
+    )));
+    let acceptor_for_srv = Arc::clone(&active_acceptor);
+    let server_task = tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let acc = acceptor_for_srv.lock().unwrap().clone();
+            tokio::spawn(async move {
+                if let Ok(tls) = acc.accept(tcp).await {
+                    run_minimal_xmpp_server_over_tls(tls).await;
+                }
+            });
+        }
+    });
+
+    let mut cfg = yakyu_core::AccountConfig::new(fx::ACCOUNT, Some("secret".into()));
+    cfg.host_override = Some("127.0.0.1".into());
+    cfg.port_override = Some(port);
+    cfg.transport_mode = yakyu_core::AccountTransportMode::DirectTls;
+    cfg.tls_insecure = false;
+    cfg.min_security_level = Some(2);
+    host.dispatch_command(CoreCommand::AddAccount { config: cfg })
+        .await
+        .unwrap();
+
+    // 1. Initial Connect fails closed with `certificate-untrusted` (fatal security error).
+    let err = host
+        .dispatch_command_with_window(
+            CoreCommand::Connect {
+                account_jid: fx::ACCOUNT.into(),
+                certificate_approval: None,
+            },
+            Some("main"),
+        )
+        .await
+        .expect_err("self-signed server must be refused initially");
+    assert!(
+        err.to_string().contains("tls-error: certificate-untrusted"),
+        "expected certificate-untrusted marker, got: {err}"
+    );
+    assert!(err.is_fatal_security_error());
+
+    // 2. Review is bound to window "main", carries SPKI + leaf fingerprints, and nothing is saved yet.
+    assert!(host
+        .get_certificate_review("other", fx::ACCOUNT)
+        .unwrap()
+        .is_none());
+    let review = host
+        .get_certificate_review("main", fx::ACCOUNT)
+        .unwrap()
+        .expect("refused attempt must populate certificate review");
+    assert_eq!(review.kind, ReviewKind::UnknownIssuer);
+    assert_eq!(review.fingerprint, fx::SELF_SPKI);
+    assert_eq!(review.presented_leaf_fingerprint, fx::SELF_LEAF);
+    assert_eq!(review.route, Route::DirectTls);
+    assert!(review.reviewable);
+    assert!(host.get_trusted_certificate(fx::ACCOUNT).unwrap().is_none());
+
+    // 3. Approve in window "main" (still nothing saved until handshake passes).
+    host.trust_certificate("main", fx::ACCOUNT, &review.challenge, &review.fingerprint)
+        .unwrap();
+    assert!(host.get_trusted_certificate(fx::ACCOUNT).unwrap().is_none());
+
+    // 4. Retry Connect with the single-use approval -> succeeds, reports Identity::Pinned, persists SPKI pin.
+    host.dispatch_command_with_window(
+        CoreCommand::Connect {
+            account_jid: fx::ACCOUNT.into(),
+            certificate_approval: Some(review.challenge),
+        },
+        Some("main"),
+    )
+    .await
+    .expect("approved retry handshake must succeed");
+
+    let snap = host
+        .build_snapshot_preferring_live(Some(fx::ACCOUNT), 5)
+        .await
+        .unwrap();
+    let sec = snap.accounts[0]
+        .connection_security
+        .as_ref()
+        .expect("connection security report present");
+    assert_eq!(sec.identity.as_deref(), Some("pinned"));
+    assert_eq!(sec.route.as_deref(), Some("direct-tls"));
+    assert!(matches!(sec.status.as_str(), "level2" | "level3"));
+
+    let trusted = host
+        .get_trusted_certificate(fx::ACCOUNT)
+        .unwrap()
+        .expect("SPKI pin must be persisted after qualifying handshake");
+    assert_eq!(trusted.pin_kind, "spki-sha256");
+    assert_eq!(trusted.fingerprint, fx::SELF_SPKI);
+    assert_eq!(trusted.route, Route::DirectTls);
+
+    // 5. Disconnect, renew cert on server (same SPKI key, new leaf), reconnect normally -> succeeds!
+    host.dispatch_command(CoreCommand::Disconnect {
+        account_jid: fx::ACCOUNT.into(),
+        invalidate_fast_token: false,
+    })
+    .await
+    .unwrap();
+    *active_acceptor.lock().unwrap() = build_test_tls_acceptor(fx::RENEWED_CERT, fx::SELF_KEY);
+    host.dispatch_command(CoreCommand::Connect {
+        account_jid: fx::ACCOUNT.into(),
+        certificate_approval: None,
+    })
+    .await
+    .expect("renewed leaf with same SPKI must connect seamlessly");
+
+    // 6. Disconnect, rotate server key (SECOND_CERT), reconnect -> fails with `certificate-changed`!
+    host.dispatch_command(CoreCommand::Disconnect {
+        account_jid: fx::ACCOUNT.into(),
+        invalidate_fast_token: false,
+    })
+    .await
+    .unwrap();
+    *active_acceptor.lock().unwrap() = build_test_tls_acceptor(fx::SECOND_CERT, fx::SECOND_KEY);
+    let err_chg = host
+        .dispatch_command_with_window(
+            CoreCommand::Connect {
+                account_jid: fx::ACCOUNT.into(),
+                certificate_approval: None,
+            },
+            Some("main"),
+        )
+        .await
+        .expect_err("rotated server key must fail closed with certificate-changed");
+    assert!(
+        err_chg.to_string().contains("tls-error: certificate-changed"),
+        "expected certificate-changed marker, got: {err_chg}"
+    );
+    assert!(err_chg.is_fatal_security_error());
+    let chg_review = host
+        .get_certificate_review("main", fx::ACCOUNT)
+        .unwrap()
+        .expect("key change must populate review");
+    assert_eq!(chg_review.kind, ReviewKind::KeyChanged);
+    assert_eq!(chg_review.fingerprint, fx::SECOND_SPKI);
+    assert_eq!(chg_review.saved_fingerprint.as_deref(), Some(fx::SELF_SPKI));
+
+    // 7. Forget saved pin -> normal WebPKI refusal (`certificate-untrusted`) is restored.
+    host.forget_trusted_certificate(fx::ACCOUNT).unwrap();
+    assert!(host.get_trusted_certificate(fx::ACCOUNT).unwrap().is_none());
+    *active_acceptor.lock().unwrap() = build_test_tls_acceptor(fx::SELF_CERT, fx::SELF_KEY);
+    let err_after = host
+        .dispatch_command_with_window(
+            CoreCommand::Connect {
+                account_jid: fx::ACCOUNT.into(),
+                certificate_approval: None,
+            },
+            Some("main"),
+        )
+        .await
+        .expect_err("after forgetting pin, self-signed server must be untrusted again");
+    assert!(
+        err_after
+            .to_string()
+            .contains("tls-error: certificate-untrusted"),
+        "expected certificate-untrusted after forget, got: {err_after}"
+    );
+
+    server_task.abort();
+}
+
+#[tokio::test]
+async fn e2e_starttls_spki_pinning_enforces_before_sasl_and_persists_pin() {
+    use cert_pinning_e2e_fixtures as fx;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use yakyu_core::trust::{ReviewKind, Route};
+
+    let (_dir, host, _, _) = make_host("e2e-starttls-pin");
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let active_acceptor = Arc::new(StdMutex::new(build_test_tls_acceptor(
+        fx::SELF_CERT,
+        fx::SELF_KEY,
+    )));
+    let acceptor_for_srv = Arc::clone(&active_acceptor);
+    let server_task = tokio::spawn(async move {
+        while let Ok((mut tcp, _)) = listener.accept().await {
+            let acc = acceptor_for_srv.lock().unwrap().clone();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 4096];
+                // 1. Plaintext stream open -> offer STARTTLS required.
+                let _ = tcp.read(&mut buf).await;
+                let _ = tcp
+                    .write_all(
+                        b"<?xml version='1.0'?><stream:stream from='chat.fixture.test' id='st1' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'><stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><required/></starttls></stream:features>",
+                    )
+                    .await;
+                let _ = tcp.flush().await;
+                // 2. Read <starttls/> -> reply <proceed/> -> TLS accept.
+                let n = tcp.read(&mut buf).await.unwrap_or(0);
+                if n == 0 || !String::from_utf8_lossy(&buf[..n]).contains("starttls") {
+                    return;
+                }
+                let _ = tcp
+                    .write_all(b"<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>")
+                    .await;
+                let _ = tcp.flush().await;
+                if let Ok(tls) = acc.accept(tcp).await {
+                    run_minimal_xmpp_server_over_tls(tls).await;
+                }
+            });
+        }
+    });
+
+    let mut cfg = yakyu_core::AccountConfig::new(fx::ACCOUNT, Some("secret".into()));
+    cfg.host_override = Some("127.0.0.1".into());
+    cfg.port_override = Some(port);
+    cfg.transport_mode = yakyu_core::AccountTransportMode::StartTls;
+    cfg.tls_insecure = false;
+    host.dispatch_command(CoreCommand::AddAccount { config: cfg })
+        .await
+        .unwrap();
+
+    // 1. Initial STARTTLS Connect fails with `certificate-untrusted` before SASL.
+    let err = host
+        .dispatch_command_with_window(
+            CoreCommand::Connect {
+                account_jid: fx::ACCOUNT.into(),
+                certificate_approval: None,
+            },
+            Some("main"),
+        )
+        .await
+        .expect_err("self-signed STARTTLS server must be refused initially");
+    assert!(
+        err.to_string().contains("tls-error: certificate-untrusted"),
+        "expected certificate-untrusted marker on STARTTLS, got: {err}"
+    );
+
+    let review = host
+        .get_certificate_review("main", fx::ACCOUNT)
+        .unwrap()
+        .expect("STARTTLS refusal must populate review");
+    assert_eq!(review.kind, ReviewKind::UnknownIssuer);
+    assert_eq!(review.route, Route::Starttls);
+    assert_eq!(review.fingerprint, fx::SELF_SPKI);
+
+    // 2. Approve and retry -> succeeds with Identity::Pinned and persists SPKI pin.
+    host.trust_certificate("main", fx::ACCOUNT, &review.challenge, &review.fingerprint)
+        .unwrap();
+    host.dispatch_command_with_window(
+        CoreCommand::Connect {
+            account_jid: fx::ACCOUNT.into(),
+            certificate_approval: Some(review.challenge),
+        },
+        Some("main"),
+    )
+    .await
+    .expect("approved STARTTLS retry must succeed");
+
+    let snap = host
+        .build_snapshot_preferring_live(Some(fx::ACCOUNT), 5)
+        .await
+        .unwrap();
+    let sec = snap.accounts[0]
+        .connection_security
+        .as_ref()
+        .expect("STARTTLS connection security report present");
+    assert_eq!(sec.identity.as_deref(), Some("pinned"));
+    assert_eq!(sec.route.as_deref(), Some("starttls"));
+
+    // 3. Subsequent normal reconnect without approval succeeds using persisted SPKI pin.
+    host.dispatch_command(CoreCommand::Disconnect {
+        account_jid: fx::ACCOUNT.into(),
+        invalidate_fast_token: false,
+    })
+    .await
+    .unwrap();
+    host.dispatch_command(CoreCommand::Connect {
+        account_jid: fx::ACCOUNT.into(),
+        certificate_approval: None,
+    })
+    .await
+    .expect("subsequent normal STARTTLS reconnect must succeed with persisted pin");
+
+    server_task.abort();
 }

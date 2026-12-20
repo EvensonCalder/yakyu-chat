@@ -1,8 +1,8 @@
 // @scope.file app.components.text_file_preview
-// @hash sha256:30af5f3b244df147
+// @hash sha256:b79194738f6b36e8
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
 // @ref default app.utils.download sha256:d88b71355bcb55ad
-// @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
+// @ref default app.utils.thumbnail sha256:e4836881f7251722
 // Inline preview card for text-compatible attachments rendering a truncated monospace snippet and download footer gated by useDeferredMedia autoload policy for remote senders. Encrypted attachments always trigger client-side decryption via downloadAttachment rather than linking directly to the ciphertext URL.
 import { useTranslation } from 'react-i18next'
 import { FileText, Download, Loader2 } from 'lucide-react'
@@ -88,7 +88,7 @@ export function TextFilePreview({ attachment, isOwnMessage }: TextFilePreviewPro
             {attachment.name || t('chat.file')}
           </p>
           <p className="text-xs text-fluux-muted">
-            {getFileTypeLabel(attachment.mediaType)}
+            {getFileTypeLabel(attachment.mediaType, t)}
             {attachment.size && ` • ${formatBytes(attachment.size)}`}
             {isTruncated && ` • ${t('chat.truncated')}`}
           </p>

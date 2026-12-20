@@ -9,10 +9,10 @@
 // @ref default app.utils.shortcut_conversation sha256:474513dfe82d79c4
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
-// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.hooks.use_chat_actions sha256:5005efa911f468a7
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
 // @ref default sdk.utils.xmpp_uri sha256:607bf97688581b73
 // Registers the chat view's XMPP URI and app-shortcut navigation handler with deepLinkRouter, queuing and replaying links until the target account is online with roster and bookmarks ready.

@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_message_selection
 // @hash sha256:cc8d1f809ea36975
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb

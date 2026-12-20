@@ -99,4 +99,15 @@ describe('buildCopyText', () => {
     const fr = buildCopyText(messages, { locale: 'fr' })!
     expect(fr.split('\n')[0]).toBe('— lundi 15 janvier 2024 —')
   })
+
+  it.each([
+    ['de', 'Mittwoch, 9. Dezember 2026', 'Donnerstag, 10. Dezember 2026'],
+    ['sv', 'onsdag 9 december 2026', 'torsdag 10 december 2026'],
+  ])('uses the reader’s %s date format for every heading', (locale, first, second) => {
+    const out = buildCopyText([
+      { id: '1', from: 'Emma', time: '23:56', body: 'I left the draft agenda in the shared folder.', date: '2026-12-09' },
+      { id: '2', from: 'Emma', time: '00:01', body: 'I added the budget review to the agenda.', date: '2026-12-10' },
+    ], { locale })
+    expect(out?.split('\n').filter((line) => line.startsWith('— '))).toEqual([`— ${first} —`, `— ${second} —`])
+  })
 })

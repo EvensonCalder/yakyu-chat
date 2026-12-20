@@ -5,6 +5,26 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.1-yakyu.5] - 2026-12-20
+
+### Added
+
+- **Native server public-key pinning (SPKI SHA-256)**: Support per-account server key review and pinning on desktop for self-signed or private-CA servers across both Direct TLS and STARTTLS, with atomic v2 storage (`trusted-certificates.json`), single-use window-bound approval challenges, key-change warning comparison, and one-click key forgetting in Settings → Profile → Account.
+- **Sidebar pinned conversations with cross-device PEP sync**: Pin or unpin 1:1 chats and group chats from sidebar row menus, conversation headers, or `Alt+P` / `⌥P`, keeping pinned items fixed at the top of Messages and Rooms sections with a pin marker and synchronizing order across devices via private PEP (`urn:xmpp:fluux:pinned-conversations:0`) while preserving Yakyu's always-on-top window pin button.
+- **Single-emoji enlargement & localized emoji search**: Enlarge standalone single Unicode and bundled custom emoji messages proportionally (`2×`), and add localized emoji search across 33 languages inside Yakyu's virtualized emoji picker.
+- **Settings → General → About, TLS level guide modal & desktop shortcuts**: Add an About settings page, a modal TLS security/minimum-level guide (preventing layout shifts on Settings and Login), a larger Markdown release-notes dialog in the updater, and `Cmd/Ctrl+W` to close the active conversation with cache-first keyboard navigation.
+
+### Changed
+
+- **Normalized bundled custom emoji artwork & sizing**: Trim transparent margins across all 418 bundled custom emojis and 231 animated GIFs to uniform square framing (fixing the blank `s_17` poster frame), and unify `a_*` and `s_*` display sizing in messages (`1.85em` inline / `3.7em` standalone, consistently larger than standard `1.15em` / `2.3em` Unicode emoji).
+- **Smoother chat/room rendering & reduced traffic**: Split message row derivation and room toolbar mounting, cache reply-quote geometry to prevent scroll shifts on room re-entry, widen inline screenshot previews, send XEP-0085 typing notifications only on state transitions, and redact WebSocket URLs in diagnostic exports.
+
+### Fixed
+
+- **XEP-0484 FAST token invalidation proof check**: Verify the server's HMAC-SHA-256 responder proof before clearing a local FAST token during invalidation.
+- **XMPP Console overlap & idle log noise**: Prevent the resizable bottom XMPP Console from overlapping the sidebar icon rail when dragged tall, and log/signal OS idle state only on transition instead of repeating every 30 seconds.
+- **UI & localization polish**: Fix Appearance preview/reset behavior, `RenderLoopBoundary` interactive recovery controls, `useWebPush` account-switch guards, Escape/Tab/member-menu keyboard handling, and sync all new strings across all 34 locales.
+
 ## [0.19.1-yakyu.4] - 2026-12-13
 
 ### Changed

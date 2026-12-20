@@ -2,7 +2,7 @@
 // @hash sha256:34003d6bf99f4d25
 // @ref default app.utils.merge_failed_draft sha256:1adf2e1e1aad7a63
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Persists account-scoped ordinary conversation drafts with mention metadata while isolating active message-edit buffers and recovering failed sends without leaking unclassified text into public drafts.
 // Tracks live editors and deferred recoveries in module-level WeakMaps keyed by backing-store identity so remounts and external draft insertions stay consistent.
 import { DRAFT_SAVE_DELAY_MS } from '@/constants/ui'

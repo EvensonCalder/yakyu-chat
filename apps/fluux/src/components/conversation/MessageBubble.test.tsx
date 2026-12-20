@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { MessageBubble, buildReplyContext, type MessageBubbleProps } from './MessageBubble'
+import { RoomToolbarGate } from './RoomToolbarGate'
 import type { BaseMessage } from '@fluux/sdk'
 import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
 import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
@@ -15,7 +16,7 @@ import { createPluginStorage, InMemoryStorageBackend } from '@fluux/sdk'
 import { TrustRecordStore } from '@fluux/openpgp-plugin'
 import { setOpenPGPTrustView } from '@/e2ee/openpgpTrustView'
 import type { DensityMode } from '@/stores/settingsStore'
-import { useRef, type ReactNode } from 'react'
+import { Profiler, useRef, type ReactNode } from 'react'
 import { MessageToolbar, type MessageToolbarProps } from './MessageToolbar'
 import { MessageInteractionContext, useMessageInteractionHold } from './useMessageInteractionHold'
 
@@ -472,6 +473,90 @@ describe('MessageBubble', () => {
       formatTime.mockClear()
       rerender(<MessageBubble {...props} />)
       expect(formatTime).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      { isHovered: false, isSelected: false, expected: 0 },
+      { isHovered: true, isSelected: false, expected: 1 },
+      { isHovered: false, isSelected: true, expected: 1 },
+    ])('mounts only active toolbars in the first commit ($isHovered, $isSelected)', ({ isHovered, isSelected, expected }) => {
+      const props = createDefaultProps({ isHovered, isSelected, showToolbarForSelection: isSelected })
+      const counts: number[] = []
+      const view = render(
+        <Profiler id="bubble" onRender={() => counts.push(document.querySelectorAll('[data-message-toolbar]').length)}>
+          <MessageBubble {...props} />
+        </Profiler>
+      )
+      expect(counts[0]).toBe(expected)
+      // Idle controls must still become reachable without any pointer event.
+      expect(view.container.querySelector('[data-message-toolbar] button')).toBeInTheDocument()
+    })
+
+    describe('room entry', () => {
+      beforeEach(() => { vi.useFakeTimers() })
+      afterEach(() => { vi.useRealTimers() })
+
+      const entry = (room: string, populated = true) => (
+        <RoomToolbarGate key={room} hasMessages={populated}>
+          {populated && <>
+            <MessageBubble {...createDefaultProps({ isHovered: false })} />
+            <MessageBubble {...createDefaultProps({ isHovered: true })} />
+            <MessageBubble {...createDefaultProps({ isHovered: false, isSelected: true, showToolbarForSelection: true })} />
+          </>}
+        </RoomToolbarGate>
+      )
+      const frame = () => act(() => { vi.advanceTimersToNextFrame() })
+      const controls = () => document.querySelectorAll('[data-message-toolbar]')
+
+      it('waits for populated rows and a paint opportunity, restarting on room change', () => {
+        const view = render(entry('one', false))
+        frame()
+        frame()
+        view.rerender(entry('one'))
+        expect(controls()).toHaveLength(2)
+        frame()
+        view.rerender(entry('two'))
+        frame()
+        expect(controls()).toHaveLength(2)
+        frame()
+        expect(controls()).toHaveLength(3)
+      })
+
+      it('keeps a touch started before paint through the idle toolbar mount', () => {
+        const props = createDefaultProps({ isHovered: false, message: createTestMessage({ type: 'groupchat' }) })
+        render(<RoomToolbarGate hasMessages><MessageBubble {...props} /></RoomToolbarGate>)
+        expect(controls()).toHaveLength(0)
+        const target = screen.getByText('Hello, world!').closest('[data-msg-chrome]')!
+        fireEvent.touchStart(target)
+        frame()
+        frame()
+        expect(controls()).toHaveLength(1)
+        act(() => { vi.advanceTimersByTime(500) })
+        fireEvent.touchEnd(target)
+        expect(screen.getByRole('dialog', { name: 'chat.moreOptions' })).toBeInTheDocument()
+      })
+
+      it('does not restore actions for a message retracted before paint', () => {
+        const props = createDefaultProps({ isHovered: false, message: createTestMessage({ type: 'groupchat' }) })
+        const view = render(<RoomToolbarGate hasMessages><MessageBubble {...props} /></RoomToolbarGate>)
+        frame()
+        view.rerender(
+          <RoomToolbarGate hasMessages>
+            <MessageBubble {...props} message={{ ...props.message, isRetracted: true, body: '' }} />
+          </RoomToolbarGate>
+        )
+        frame()
+        expect(controls()).toHaveLength(0)
+      })
+
+      it.each([false, true])('exposes idle buttons before native Tab navigation (shift=%s)', shiftKey => {
+        render(entry('one'))
+        expect(controls()).toHaveLength(2)
+        let count = 0
+        document.addEventListener('keydown', () => { count = controls().length }, { once: true })
+        fireEvent.keyDown(document, { key: 'Tab', shiftKey })
+        expect(count).toBe(3)
+      })
     })
 
     it('keeps visual hover independent of the toolbar intent state', () => {

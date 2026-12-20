@@ -62,6 +62,7 @@ vi.mock('@fluux/sdk', () => ({
   useRoomActions: () => ({ markAllRoomsRead: vi.fn() }),
 }))
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useConnectionStore: (sel: (s: Record<string, unknown>) => unknown) =>
     sel({ jid: 'user@example.com', ownAvatar: null, ownNickname: 'User', status: 'online' }),
   useChatStore: (sel: (s: Record<string, unknown>) => unknown) =>

@@ -1,9 +1,9 @@
 // @scope.file yakyu_core.session
-// @hash sha256:35e442692f07d00c
+// @hash sha256:1373f37626796b03
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @implements spec.connection sha256:695901b5840f8b1c
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default yakyu_core.e2ee sha256:33d599a9f519f583
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref default yakyu_xmpp.mock sha256:11f5177f0a026374
@@ -11,20 +11,20 @@
 // @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
 // @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
 // @ref default yakyu_store.models sha256:51c023e139129147
-// @ref default yakyu_xmpp.client sha256:240fee25dec75923
+// @ref default yakyu_xmpp.client sha256:4a6f121e9f3b730b
 // @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
 // @ref default yakyu_xmpp.stanza.mam sha256:b710b2a06cfdcec6
 // @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
 // @ref default yakyu_xmpp.stanza.muc sha256:3e589319cf9021b9
-// @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
+// @ref default yakyu_xmpp.stanza.pep sha256:09facb4ad63a842f
 // @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
 // @ref default yakyu_xmpp.sm sha256:3b10852f7f41893c
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
-// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
+// @ref default yakyu_xmpp.transport_native sha256:d36576d6a41edeee
 // @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
 // @ref.ignore tauri.openpgp : OpenPgpProvider::rotate_encryption_subkey name collision with legacy Tauri command
-// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_core.lib sha256:e8dcb231749dfbdb
 // @ref default yakyu_openpgp.trust sha256:1393532151b88382
 // Per-account XMPP + E2EE session controller driving connection lifecycle, XEP-0198 SM persistence, MAM catchup, full XEP message/PEP/MUC event ingestion, OpenPGP encryption/decryption/key discovery/verification sync, headless OS notification emission, and UiSnapshot hydration.
 
@@ -95,12 +95,13 @@ use yakyu_xmpp::stanza::muc::{
 use yakyu_xmpp::stanza::pep::{
     build_avatar_data, build_avatar_metadata, build_ignored_users_element, build_mds_displayed,
     build_nick, build_pep_configure_node_iq, build_pep_delete_node_iq, build_pep_publish_iq,
-    build_pep_query_iq, build_pep_retract_iq, build_saved_message, compute_avatar_sha1_hex,
-    ox_public_key_node, parse_avatar_data, parse_avatar_metadata, parse_ignored_users_element,
-    parse_mds_item, parse_nick, parse_ox_pubkey, parse_ox_public_keys_list, parse_ox_secretkey,
-    parse_pep_items_iq, parse_saved_message, AccessModel, AvatarInfo, MaxItems,
-    OxPublicKeyMetadata, PepEventKind, PepItem, PublishOptions, SavedMessagePayload,
-    SendLastPublished,
+    build_pep_query_iq, build_pep_retract_iq, build_pinned_conversations_element,
+    build_saved_message, compute_avatar_sha1_hex, ox_public_key_node, parse_avatar_data,
+    parse_avatar_metadata, parse_ignored_users_element, parse_mds_item, parse_nick,
+    parse_ox_pubkey, parse_ox_public_keys_list, parse_ox_secretkey, parse_pep_items_iq,
+    parse_pinned_conversations_element, parse_saved_message, AccessModel, AvatarInfo, MaxItems,
+    OxPublicKeyMetadata, PepEventKind, PepItem, PinnedConversationEntry, PublishOptions,
+    SavedMessagePayload, SendLastPublished,
 };
 use yakyu_xmpp::stanza::{
     bare_jid, jid_domain, jid_localpart, jid_resource, next_id, parse_stanza_error, parse_xml,
@@ -117,7 +118,7 @@ use crate::protocol::{
     AccountConfig, AccountSnapshot, BackupDestination, BackupSource, ConnectionSecurityReport,
     ConnectionStatus, ContactResourcePresence, ConversationSummary, CoreCommand, CoreEvent,
     FastTokenSnapshot, MucInvitationRecord, MucOccupant, NotificationPayload, OpenPgpAccountStatus,
-    PeerKeySummary, SavedMessageItem, UploadFileResult,
+    PeerKeySummary, PinnedConversationItem, SavedMessageItem, UploadFileResult,
 };
 use crate::{canonical_bare_jid, nc, now_ms, now_utc};
 
@@ -361,6 +362,13 @@ pub struct AccountSession {
     sm_session_dirty: bool,
     /// Gate for verbose `CoreEvent::RawStanza` emissions (XML console opt-in).
     raw_stanza_capture: bool,
+    /// Optional native SPKI certificate-pinning store + pending reviews shared by the host
+    /// (used for best-effort FAST token invalidation connections on logout).
+    #[cfg(not(target_arch = "wasm32"))]
+    tls_trust: Option<(
+        Arc<yakyu_xmpp::trust::TrustedStore>,
+        Arc<yakyu_xmpp::trust::PendingReviews>,
+    )>,
 }
 
 impl AccountSession {
@@ -425,7 +433,20 @@ impl AccountSession {
             sm_stanzas_since_persist: 0,
             sm_session_dirty: false,
             raw_stanza_capture: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            tls_trust: None,
         }
+    }
+
+    /// Attach the host's native SPKI certificate-pinning store and pending review state so
+    /// out-of-band connections (such as logout FAST token invalidation) honor saved server pins.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_tls_trust(
+        &mut self,
+        store: Arc<yakyu_xmpp::trust::TrustedStore>,
+        reviews: Arc<yakyu_xmpp::trust::PendingReviews>,
+    ) {
+        self.tls_trust = Some((store, reviews));
     }
 
     /// Stage a one-shot custom transport for XEP-0484 §6 server-side FAST token invalidation
@@ -777,6 +798,16 @@ impl AccountSession {
                 AccountTransportMode::StartTls => Some(false),
                 AccountTransportMode::WebSocket => return false,
             };
+            if let Some((ref store, ref reviews)) = self.tls_trust {
+                net_cfg.trust_context = Some(yakyu_xmpp::trust::NativeTlsTrustContext {
+                    account_jid: self.account_jid.clone(),
+                    domain: net_cfg.domain.clone(),
+                    window_label: "main".to_owned(),
+                    approval_challenge: None,
+                    store: Arc::clone(store),
+                    reviews: Arc::clone(reviews),
+                });
+            }
             let jid = self.account_jid.clone();
             let fut = async move {
                 let transport = NativeTcpTransport::connect(&net_cfg).await?;
@@ -2814,6 +2845,8 @@ impl AccountSession {
             | CoreCommand::SaveMessage { .. }
             | CoreCommand::RemoveSavedMessage { .. }
             | CoreCommand::ListSavedMessages { .. }
+            | CoreCommand::FetchPinnedConversations { .. }
+            | CoreCommand::PublishPinnedConversations { .. }
             | CoreCommand::UpdateConversationPrefs { .. }
             | CoreCommand::SetDraft { .. }
             | CoreCommand::SetForcedPlaintext { .. }
@@ -4785,6 +4818,106 @@ impl AccountSession {
                 let items = parse_pep_items_iq(&reply)?;
                 let out = self.decode_saved_message_items(items).await?;
                 Ok(serde_json::to_value(out)?)
+            }
+            CoreCommand::FetchPinnedConversations { .. } => {
+                if !self.is_connected() {
+                    return Ok(json!({ "status": "unavailable", "found": false, "items": [] }));
+                }
+                let iq = build_pep_query_iq(
+                    None,
+                    ns::FLUUX_PINNED_CONVERSATIONS,
+                    Some("current"),
+                    None,
+                    None,
+                );
+                match self.require_client_mut()?.send_iq(iq).await {
+                    Ok(reply) => {
+                        let pep_items = parse_pep_items_iq(&reply)?;
+                        let parsed = pep_items
+                            .first()
+                            .and_then(|item| item.payload.as_ref())
+                            .and_then(parse_pinned_conversations_element);
+                        match parsed {
+                            Some(entries) => {
+                                let mut seen = HashSet::new();
+                                let mut items = Vec::with_capacity(entries.len());
+                                for entry in entries {
+                                    let jid = canonical_bare_jid(&entry.jid);
+                                    if jid.is_empty() || !seen.insert(jid.clone()) {
+                                        continue;
+                                    }
+                                    items.push(PinnedConversationItem {
+                                        jid,
+                                        kind: entry.kind,
+                                    });
+                                }
+                                Ok(json!({ "status": "ok", "found": true, "items": items }))
+                            }
+                            None => Ok(json!({ "status": "absent", "found": false, "items": [] })),
+                        }
+                    }
+                    Err(yakyu_xmpp::XmppError::StanzaError(info)) => {
+                        if info.condition == "item-not-found" {
+                            Ok(json!({ "status": "absent", "found": false, "items": [] }))
+                        } else if matches!(
+                            info.condition.as_str(),
+                            "forbidden"
+                                | "service-unavailable"
+                                | "feature-not-implemented"
+                                | "not-allowed"
+                                | "not-authorized"
+                        ) {
+                            Ok(json!({
+                                "status": "refused",
+                                "found": false,
+                                "items": [],
+                                "condition": info.condition,
+                            }))
+                        } else {
+                            Ok(json!({ "status": "unavailable", "found": false, "items": [] }))
+                        }
+                    }
+                    Err(_) => Ok(json!({ "status": "unavailable", "found": false, "items": [] })),
+                }
+            }
+            CoreCommand::PublishPinnedConversations { items, .. } => {
+                let mut seen = HashSet::new();
+                let mut entries = Vec::with_capacity(items.len());
+                for item in items {
+                    if item.kind != "chat" && item.kind != "room" {
+                        continue;
+                    }
+                    let jid = canonical_bare_jid(&item.jid);
+                    if jid.is_empty() || !seen.insert(jid.clone()) {
+                        continue;
+                    }
+                    entries.push(PinnedConversationEntry {
+                        jid,
+                        kind: item.kind,
+                    });
+                }
+                let opts = PublishOptions {
+                    persist_items: Some(true),
+                    access_model: Some(AccessModel::Whitelist),
+                    ..PublishOptions::default()
+                };
+                match self
+                    .send_pep_publish_with_reconfigure(
+                        ns::FLUUX_PINNED_CONVERSATIONS,
+                        Some("current"),
+                        build_pinned_conversations_element(&entries),
+                        Some(&opts),
+                    )
+                    .await
+                {
+                    Ok(_) => Ok(json!({ "published": true })),
+                    Err(CoreError::Xmpp(yakyu_xmpp::XmppError::StanzaError(info))) => Ok(json!({
+                        "published": false,
+                        "refused": true,
+                        "condition": info.condition,
+                    })),
+                    Err(err) => Err(err),
+                }
             }
 
             // --- Conversation UX ---
@@ -7866,6 +7999,7 @@ impl AccountSession {
             ns::AVATAR_METADATA_NOTIFY.to_owned(),
             ns::FLUUX_SAVED_MESSAGES_NOTIFY.to_owned(),
             ns::FLUUX_CONVERSATIONS_NOTIFY.to_owned(),
+            ns::FLUUX_PINNED_CONVERSATIONS_NOTIFY.to_owned(),
             ns::FLUUX_IGNORED_NOTIFY.to_owned(),
         ];
         DiscoInfo {
@@ -13409,6 +13543,38 @@ impl AccountSession {
                     }
                 }
             }
+            n if n == ns::FLUUX_PINNED_CONVERSATIONS => {
+                if from_bare != self.account_jid {
+                    tracing::warn!(
+                        "ignoring spoofed Pinned Conversations PEP event from foreign sender '{from_bare}'"
+                    );
+                    return Ok(());
+                }
+                if let PepEventKind::Items { items, .. } = pep.kind {
+                    if let Some(entries) = items
+                        .first()
+                        .and_then(|i| i.payload.as_ref())
+                        .and_then(parse_pinned_conversations_element)
+                    {
+                        let mut seen = HashSet::new();
+                        let mut normalized = Vec::with_capacity(entries.len());
+                        for entry in entries {
+                            let jid = canonical_bare_jid(&entry.jid);
+                            if jid.is_empty() || !seen.insert(jid.clone()) {
+                                continue;
+                            }
+                            normalized.push(PinnedConversationItem {
+                                jid,
+                                kind: entry.kind,
+                            });
+                        }
+                        self.events.emit(CoreEvent::PinnedConversationsUpdated {
+                            account_jid: self.account_jid.clone(),
+                            items: normalized,
+                        });
+                    }
+                }
+            }
             n if n == ns::FLUUX_IGNORED => {
                 if from_bare != self.account_jid {
                     return Ok(());
@@ -17689,5 +17855,236 @@ mod audit_regression_tests {
         assert_eq!(stored.body, "bob original");
         assert!(!stored.retracted);
         assert!(!stored.outgoing);
+    }
+
+    #[tokio::test]
+    async fn pinned_conversations_fetch_absent_present_and_publish() {
+        let (mut session, _store, mut srv) = connected_session("alice@example.com").await;
+
+        // Entity caps MUST advertise pinned conversations +notify.
+        let disco = session.client_disco_info();
+        assert!(
+            disco
+                .features
+                .iter()
+                .any(|f| f == ns::FLUUX_PINNED_CONVERSATIONS_NOTIFY),
+            "client caps must advertise FLUUX_PINNED_CONVERSATIONS_NOTIFY"
+        );
+
+        // 1. Fetch when server returns item-not-found -> absent / found=false
+        let h_absent = tokio::spawn(async move {
+            let iq = srv.expect_client_element().await.unwrap();
+            let id = iq.attr("id").unwrap().to_owned();
+            let items_el = iq
+                .get_child("pubsub", ns::PUBSUB)
+                .unwrap()
+                .get_child("items", ns::PUBSUB)
+                .unwrap();
+            assert_eq!(items_el.attr("node"), Some(ns::FLUUX_PINNED_CONVERSATIONS));
+            assert_eq!(
+                items_el.get_child("item", ns::PUBSUB).and_then(|i| i.attr("id")),
+                Some("current")
+            );
+            srv.send_raw(&format!(
+                "<iq xmlns='jabber:client' type='error' id='{id}'><error type='cancel'><item-not-found xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error></iq>"
+            ))
+            .unwrap();
+            srv
+        });
+        let res_absent = session
+            .execute_command(CoreCommand::FetchPinnedConversations {
+                account_jid: "alice@example.com".into(),
+            })
+            .await
+            .unwrap();
+        let mut srv = h_absent.await.unwrap();
+        assert_eq!(res_absent["status"], json!("absent"));
+        assert_eq!(res_absent["found"], json!(false));
+        assert_eq!(res_absent["items"], json!([]));
+
+        // 2. Fetch when server returns <pinned> -> ok / found=true with normalized items
+        let h_present = tokio::spawn(async move {
+            let iq = srv.expect_client_element().await.unwrap();
+            let id = iq.attr("id").unwrap().to_owned();
+            srv.send_raw(&format!(
+                "<iq xmlns='jabber:client' type='result' id='{id}'>\
+                    <pubsub xmlns='{}'>\
+                        <items node='{}'>\
+                            <item id='current'>\
+                                <pinned xmlns='{}'>\
+                                    <pin jid='Bob@Example.Com/phone' type='chat'/>\
+                                    <pin jid='future@example.com' type='future'/>\
+                                    <pin jid='team@conference.example.com' type='room'/>\
+                                </pinned>\
+                            </item>\
+                        </items>\
+                    </pubsub>\
+                </iq>",
+                ns::PUBSUB,
+                ns::FLUUX_PINNED_CONVERSATIONS,
+                ns::FLUUX_PINNED_CONVERSATIONS
+            ))
+            .unwrap();
+            srv
+        });
+        let res_present = session
+            .execute_command(CoreCommand::FetchPinnedConversations {
+                account_jid: "alice@example.com".into(),
+            })
+            .await
+            .unwrap();
+        let mut srv = h_present.await.unwrap();
+        assert_eq!(res_present["status"], json!("ok"));
+        assert_eq!(res_present["found"], json!(true));
+        assert_eq!(
+            res_present["items"],
+            json!([
+                { "jid": "bob@example.com", "type": "chat" },
+                { "jid": "team@conference.example.com", "type": "room" },
+            ])
+        );
+
+        // 3. Publish sends private XEP-0223 publish-options + id='current'
+        let h_pub = tokio::spawn(async move {
+            let iq = srv.expect_client_element().await.unwrap();
+            let id = iq.attr("id").unwrap().to_owned();
+            let pubsub = iq.get_child("pubsub", ns::PUBSUB).unwrap();
+            let publish = pubsub.get_child("publish", ns::PUBSUB).unwrap();
+            assert_eq!(publish.attr("node"), Some(ns::FLUUX_PINNED_CONVERSATIONS));
+            let item = publish.get_child("item", ns::PUBSUB).unwrap();
+            assert_eq!(item.attr("id"), Some("current"));
+            let pinned = item
+                .get_child("pinned", ns::FLUUX_PINNED_CONVERSATIONS)
+                .expect("publish must contain <pinned>");
+            let parsed = parse_pinned_conversations_element(pinned).unwrap();
+            assert_eq!(parsed.len(), 2);
+            assert_eq!(parsed[0].jid, "bob@example.com");
+            assert_eq!(parsed[0].kind, "chat");
+            assert_eq!(parsed[1].jid, "team@conference.example.com");
+            assert_eq!(parsed[1].kind, "room");
+            let opts_xml =
+                element_to_xml(pubsub.get_child("publish-options", ns::PUBSUB).unwrap()).unwrap();
+            assert!(opts_xml.contains("pubsub#access_model"));
+            assert!(opts_xml.contains("whitelist"));
+            assert!(opts_xml.contains("pubsub#persist_items"));
+            srv.send_raw(&format!("<iq xmlns='jabber:client' type='result' id='{id}'/>"))
+                .unwrap();
+            srv
+        });
+        let res_pub = session
+            .execute_command(CoreCommand::PublishPinnedConversations {
+                account_jid: "alice@example.com".into(),
+                items: vec![
+                    PinnedConversationItem {
+                        jid: "Bob@Example.Com/desk".into(),
+                        kind: "chat".into(),
+                    },
+                    PinnedConversationItem {
+                        jid: "team@conference.example.com".into(),
+                        kind: "room".into(),
+                    },
+                ],
+            })
+            .await
+            .unwrap();
+        let _srv = h_pub.await.unwrap();
+        assert_eq!(res_pub["published"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn pinned_conversations_pep_push_accepts_own_jid_and_rejects_foreign_spoof() {
+        let store = Arc::new(InMemoryAccountStore::new("alice@example.com"));
+        let bus = EventBus::new();
+        let mut rx = bus.subscribe();
+        let cfg = AccountConfig::new("alice@example.com", Some("pw".into()));
+        let mut session = AccountSession::new(cfg, store, bus);
+        session.initialize().await.unwrap();
+        let (t, mut srv) = MockXmppServer::pair();
+        let h = tokio::spawn(async move {
+            srv.accept_scram_session(
+                "example.com",
+                "alice",
+                "pw",
+                ScramMechanism::ScramSha256,
+                "alice@example.com/res1",
+                "sm-pin-1",
+            )
+            .await
+            .unwrap();
+            srv
+        });
+        session.connect_with_transport(Box::new(t)).await.unwrap();
+        let _srv = h.await.unwrap();
+
+        // Drain startup events
+        while rx.try_recv().is_ok() {}
+
+        // 1. Foreign spoofed PEP push MUST be ignored
+        let spoof = yakyu_xmpp::stanza::pep::PepEvent {
+            from: "mallory@evil.example".into(),
+            node: ns::FLUUX_PINNED_CONVERSATIONS.into(),
+            kind: PepEventKind::Items {
+                items: vec![PepItem {
+                    id: "current".into(),
+                    payload: Some(build_pinned_conversations_element(&[
+                        PinnedConversationEntry {
+                            jid: "evil@evil.example".into(),
+                            kind: "chat".into(),
+                        },
+                    ])),
+                }],
+                retracted_ids: vec![],
+            },
+        };
+        session.handle_pep_event(spoof).await.unwrap();
+        assert!(
+            rx.try_recv().is_err(),
+            "spoofed pinned conversations PEP push from foreign JID must be dropped"
+        );
+
+        // 2. Own bare JID PEP push MUST emit CoreEvent::PinnedConversationsUpdated
+        let own = yakyu_xmpp::stanza::pep::PepEvent {
+            from: "alice@example.com".into(),
+            node: ns::FLUUX_PINNED_CONVERSATIONS.into(),
+            kind: PepEventKind::Items {
+                items: vec![PepItem {
+                    id: "current".into(),
+                    payload: Some(build_pinned_conversations_element(&[
+                        PinnedConversationEntry {
+                            jid: "Carol@Example.Com/mobile".into(),
+                            kind: "chat".into(),
+                        },
+                        PinnedConversationEntry {
+                            jid: "dev@conference.example.com".into(),
+                            kind: "room".into(),
+                        },
+                    ])),
+                }],
+                retracted_ids: vec![],
+            },
+        };
+        session.handle_pep_event(own).await.unwrap();
+        let ev = rx
+            .try_recv()
+            .expect("own bare JID pinned conversations PEP push must emit event");
+        match ev {
+            CoreEvent::PinnedConversationsUpdated { account_jid, items } => {
+                assert_eq!(account_jid, "alice@example.com");
+                assert_eq!(
+                    items,
+                    vec![
+                        PinnedConversationItem {
+                            jid: "carol@example.com".into(),
+                            kind: "chat".into(),
+                        },
+                        PinnedConversationItem {
+                            jid: "dev@conference.example.com".into(),
+                            kind: "room".into(),
+                        },
+                    ]
+                );
+            }
+            other => panic!("expected PinnedConversationsUpdated, got {other:?}"),
+        }
     }
 }

@@ -64,10 +64,38 @@
         "expired": "Certificatul serverului a expirat. Contactați administratorul serverului. Dacă adresa este greșită, editați câmpul serverului de mai jos.",
         "nameMismatch": "Certificatul serverului a fost emis pentru un alt nume de gazdă. Verificați adresa serverului de mai jos sau contactați administratorul serverului.",
         "untrusted": "Certificatul serverului este auto-semnat sau emis de o autoritate necunoscută, deci nu poate fi de încredere. Verificați adresa serverului sau contactați administratorul serverului.",
-        "generic": "Nu s-a putut verifica certificatul de securitate al serverului. Verificați adresa serverului de mai jos sau contactați administratorul serverului."
+        "generic": "Nu s-a putut verifica certificatul de securitate al serverului. Verificați adresa serverului de mai jos sau contactați administratorul serverului.",
+        "retryLeaf": "Serverul nu a prezentat certificatul pe care tocmai l-ați verificat. Conectați-vă din nou pentru a verifica certificatul actual.",
+        "changed": "Nu s-a putut verifica certificatul de securitate al serverului. Verificați adresa serverului de mai jos sau contactați administratorul serverului."
       }
     },
-    "advancedMode": "Mod avansat"
+    "advancedMode": "Mod avansat",
+    "certificate": {
+      "keyChangedTitle": "Cheia serverului s-a schimbat",
+      "trustedKey": "Cheie de încredere a serverului",
+      "forgetKey": "Uită cheia serverului",
+      "mobileIntro": "Compară amprenta SHA-256 cu cea primită de la administratorul serverului printr-un canal de încredere. Nu copia amprenta afișată aici.",
+      "review": "Examinează certificatul",
+      "intro": "Compară amprenta cheii cu cea primită de la administratorul serverului.",
+      "account": "Cont",
+      "domain": "Server",
+      "address": "Adresă",
+      "validity": "Valid de la {{from}} până la {{to}}",
+      "fingerprint": "Amprenta cheii serverului (SHA-256)",
+      "paste": "Amprenta de la administratorul serverului (opțional)",
+      "risk": "Fără compararea amprentelor, cineva care interceptează conexiunea poate prezenta altă cheie.",
+      "mismatch": "Amprenta nu se potrivește.",
+      "trust": "Acceptă și reîncearcă",
+      "cancel": "Anulează",
+      "changedTitle": "Certificat modificat",
+      "trusted": "Certificat în care ai avut încredere",
+      "sent": "Certificat trimis de server",
+      "forget": "Uită certificatul",
+      "forgotten": "Următoarea autentificare va folosi verificările obișnuite ale certificatelor.",
+      "notReviewable": "Acest certificat a expirat sau a fost emis pentru alt nume, deci nu poate fi de încredere.",
+      "failed": "Acest pas nu a putut fi finalizat: {{error}}"
+    },
+    "browserTlsHint": "Browserul tău controlează TLS pentru conexiunile WebSocket securizate (wss://). Yakyu Chat nu poate seta aici un nivel minim."
   },
   "sidebar": {
     "updateAvailable": "Actualizare disponibilă",
@@ -969,7 +997,9 @@
       "deleteConfirmTitle": "Ștergi {{count}} mesaje?",
       "deleteConfirmBody": "Această acțiune va retrage mesajele selectate pentru toți participanții din conversație.",
       "deletePartialFailed": "Nu s-au putut șterge {{count}} mesaje"
-    }
+    },
+    "originalMessageNotFound": "Mesajul original nu a fost găsit",
+    "fileTypeText": "Fișier text"
   },
   "dates": {
     "today": "Astăzi",
@@ -1022,7 +1052,8 @@
       "storage": "Fișiere media din memoria cache a acestui dispozitiv și spațiul ocupat.",
       "updates": "Păstrați Yakyu Chat actualizat.",
       "mcp": "Setările punții Claude locale.",
-      "advanced": "Instrumente pentru dezvoltatori și diagnosticare."
+      "advanced": "Instrumente pentru dezvoltatori și diagnosticare.",
+      "about": "Versiune, informații despre compilare și linkuri de ajutor."
     },
     "groups": {
       "general": "General",
@@ -1588,7 +1619,9 @@
       "enable": "Activați modul avansat",
       "enableDescription": "Afișează instrumentele de conectare și diagnosticare.",
       "disableDescription": "Dezactivați modul avansat pentru a ascunde această secțiune.",
-      "disable": "Dezactivați modul avansat"
+      "disable": "Dezactivați modul avansat",
+      "consoleSettingsLocation": "Activează modul avansat, apoi alege Afișează consola aici sau folosește paleta de comenzi.",
+      "minimumLocation": "Nivelul minim de conexiune apare pe ecranul de autentificare și, după autentificare, sub Conexiune în Profil › Cont."
     },
     "systemTray": {
       "title": "Zona de notificare",
@@ -1701,7 +1734,7 @@
       "version": "Versiune TLS",
       "suite": "Suită criptografică",
       "group": "Grup de schimb de chei",
-      "identity": "Verificarea identității serverului",
+      "identity": "Identitatea serverului",
       "identity_verified": "Verificată",
       "identity_bypassed": "Ocolită",
       "identity_unknown": "Indisponibil",
@@ -1709,7 +1742,8 @@
       "retired-draft": "Proiect de schimb de chei retras; nu neapărat compromis",
       "prohibited-rc4": "Suită RC4 interzisă de RFC 7465",
       "hybridNote": "Nivelul 3 acoperă schimbul de chei, nu autentificarea post-cuantică a serverului.",
-      "reportingOnly": "Nivelul conexiunii active este separat de minimul ales."
+      "reportingOnly": "Nivelul conexiunii active este separat de minimul ales.",
+      "identity_pinned": "Cheie de încredere a serverului"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1723,7 +1757,10 @@
     "company": "Companie",
     "email": "E-mail",
     "country": "Țară",
-    "saveFieldError": "Nu s-a putut salva câmpul profilului"
+    "saveFieldError": "Nu s-a putut salva câmpul profilului",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Certificat de încredere",
+    "trustedCertificateDescription": "Ai avut încredere în acest certificat de server pentru {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "Consolă XMPP",
@@ -1834,7 +1871,9 @@
     "createQuickChat": "Creează conversație rapidă",
     "goTo": "Du-te la...",
     "closeModalPanelBlur": "Închide fereastra/panoul/elimină focusul",
-    "quitApp": "Închide aplicația"
+    "quitApp": "Închide aplicația",
+    "closeConversation": "Închide conversația",
+    "togglePin": "Fixează conversația sau anulează fixarea"
   },
   "upload": {
     "attachFile": "Atașează fișier",
@@ -2331,7 +2370,8 @@
   },
   "preview": {
     "fetchFailed": "Preluarea previzualizării a eșuat",
-    "loadFailed": "Încărcarea previzualizării a eșuat"
+    "loadFailed": "Încărcarea previzualizării a eșuat",
+    "archive": "Arhivă"
   },
   "download": {
     "failed": "Descărcarea a eșuat"
@@ -2345,6 +2385,34 @@
     "description": "Se aplică acestui cont pe acest dispozitiv.",
     "invalid": "Minimul salvat este invalid sau neacceptat",
     "failureTitle": "Minimul conexiunii nu este îndeplinit",
-    "failureBody": "Nu au fost trimise date de autentificare. Reîncearcă sau editează serverul fără a schimba minimul."
+    "failureBody": "Nu au fost trimise date de autentificare. Reîncearcă sau editează serverul fără a schimba minimul.",
+    "level1Option": "Nivelul 1 sau superior — TLS 1.2+",
+    "level2Option": "Nivelul 2 sau superior — TLS 1.3",
+    "level3Option": "Doar nivelul 3 — TLS 1.3 hibrid"
+  },
+  "tlsHelp": {
+    "liveTitle": "Despre nivelurile TLS",
+    "minimumTitle": "Despre nivelurile minime",
+    "rule": "Dacă stabilești un minim, Yakyu Chat blochează autentificarea când conexiunea nu îl îndeplinește.",
+    "scope": "Aceste niveluri descriu TLS între Yakyu Chat și serverul tău, nu criptarea integrală a mesajelor sau conexiunile dintre servere.",
+    "requirements": "Nivelurile 1–3 necesită o identitate verificată a serverului, o suită criptografică aprobată și o metodă aprobată de schimb de chei. O cheie de încredere pentru acest cont poate verifica identitatea serverului.",
+    "requirementsMobile": "Nivelurile 1–3 necesită o identitate verificată a serverului, o suită criptografică aprobată și o metodă aprobată de schimb de chei. O cheie de încredere pentru acest cont poate verifica identitatea serverului. Conexiunea trebuie să îndeplinească în continuare cerințele de criptare ale nivelului.",
+    "level": "Nivelul {{level}}",
+    "level1": "TLS 1.2 cu schimb clasic de chei.",
+    "level2": "TLS 1.3 cu schimb clasic de chei.",
+    "level3": "TLS 1.3 cu schimb hibrid post-cuantic de chei (clasic și ML-KEM).",
+    "level0": "Nivelul 0 avertizează despre un algoritm învechit; nu poate fi ales ca minim.",
+    "none": "Păstrează negocierea normală fără a adăuga o cerință de nivel TLS.",
+    "accept1": "Acceptă nivelurile 1, 2 și 3.",
+    "accept2": "Acceptă nivelurile 2 și 3.",
+    "accept3": "Acceptă doar nivelul 3.",
+    "availability": "Noile opțiuni depind de ce poate impune această versiune a aplicației, nu de nivelul conexiunii actuale."
+  },
+  "pins": {
+    "pinChat": "Fixează conversația",
+    "unpinChat": "Anulează fixarea conversației",
+    "pinRoom": "Fixează camera",
+    "unpinRoom": "Anulează fixarea camerei",
+    "pinned": "Fixat"
   }
 }

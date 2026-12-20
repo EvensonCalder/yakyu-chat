@@ -97,4 +97,18 @@ describe('LoginErrorPanel', () => {
     expect(screen.getByText('login.errors.tlsOtherTitle')).toBeInTheDocument()
     expect(screen.getByText('login.errors.tlsOtherBody')).toBeInTheDocument()
   })
+
+  it('renders the changed cert copy for certificate-changed', () => {
+    render(<LoginErrorPanel kind="tls-certificate" rawError="Bridge closed: tls-error certificate-changed" />)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('login.errors.tlsCertTitle')).toBeInTheDocument()
+    expect(screen.getByText('login.errors.cert.changed')).toBeInTheDocument()
+  })
+
+  it('renders the stale retry leaf copy for certificate-retry-leaf', () => {
+    render(<LoginErrorPanel kind="tls-certificate" rawError="Bridge closed: tls-error certificate-retry-leaf" />)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(screen.getByText('login.errors.tlsCertTitle')).toBeInTheDocument()
+    expect(screen.getByText('login.errors.cert.retryLeaf')).toBeInTheDocument()
+  })
 })

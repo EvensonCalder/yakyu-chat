@@ -1,6 +1,6 @@
 // @scope.file app.utils.xmpp_console_export
-// @hash sha256:d8d286247e444b7c
-// Format a human-readable diagnostic report from XMPP console packets, connection health snapshots, stream-management state, and identity-free unread-recount deferral tallies for user-initiated bug-report exports.
+// @hash sha256:b652a721b2ae410e
+// Format a human-readable diagnostic report from XMPP console packets, connection health snapshots, stream-management state, and identity-free unread-recount deferral tallies for user-initiated bug-report exports, redacting WebSocket endpoint credentials, paths, query strings, and fragments from connection events.
 
 import { format } from 'date-fns'
 import type {
@@ -42,6 +42,39 @@ interface XmppConsoleExportOptions {
    * message id or unread total — so nothing here can identify a conversation.
    */
   recountDeferrals: Record<string, number>
+}
+
+const WEBSOCKET_SCHEME = /^wss?:\/\//i
+const ENDPOINT_SCHEME = /^(?:wss?|https):\/\//i
+const INVALID_ENDPOINT = 'WebSocket URL'
+
+/** Identity of a known WebSocket endpoint (scheme + host + optional port only). */
+export function webSocketEndpointForDiagnostics(endpoint: string): string {
+  const value = endpoint.replace(/[\t\r\n]/g, '').trim()
+  if (!ENDPOINT_SCHEME.test(value)) return INVALID_ENDPOINT
+  const authority = value.replace(ENDPOINT_SCHEME, '').split(/[/?#\\]/, 1)[0]
+  if (!authority) return INVALID_ENDPOINT
+  try {
+    return new URL(value).origin
+  } catch {
+    return INVALID_ENDPOINT
+  }
+}
+
+/** Redact credentials, paths, queries, and fragments from WebSocket URLs in diagnostic events. */
+export function redactWebSocketUrls(message: string, activeEndpoint?: string): string {
+  const httpsOrigin = activeEndpoint && /^https:\/\//i.test(activeEndpoint.trim())
+    ? webSocketEndpointForDiagnostics(activeEndpoint)
+    : undefined
+  const candidates = httpsOrigin ? /\b(?:wss?|https):\/\/(?:\S|[\t\r\n])*/gi : /\bwss?:\/\/(?:\S|[\t\r\n])*/gi
+  for (const match of message.matchAll(candidates)) {
+    const token = match[0].replace(/["'),;.>]+$/, '')
+    const safe = webSocketEndpointForDiagnostics(token)
+    if (!WEBSOCKET_SCHEME.test(token) && safe !== httpsOrigin) continue
+    if (safe === token) continue
+    return message.slice(0, match.index) + safe
+  }
+  return message
 }
 
 function formatMachineState(state: ConnectionStateValue): string {
@@ -111,7 +144,7 @@ function buildHealthSection(
     `  Last incoming traffic: ${formatTraffic(entries, 'incoming', exportedAt)}`,
     `  Last outgoing traffic: ${formatTraffic(entries, 'outgoing', exportedAt)}`,
     latestHealthEvent
-      ? `  Latest health event: ${latestHealthEvent.timestamp.toISOString()} ${latestHealthEvent.content}`
+      ? `  Latest health event: ${latestHealthEvent.timestamp.toISOString()} ${redactWebSocketUrls(latestHealthEvent.content)}`
       : '  Latest health event: unavailable',
   ]
 }
@@ -226,7 +259,8 @@ export function buildXmppConsoleExport(options: XmppConsoleExportOptions): strin
   const lines = entries.map((entry) => {
     const timestamp = format(entry.timestamp, 'yyyy-MM-dd HH:mm:ss.SSS')
     if (entry.type === 'event') {
-      return `[${timestamp}] EVENT: ${entry.content}`
+      const content = entry.eventCategory === 'sm' ? entry.content : redactWebSocketUrls(entry.content)
+      return `[${timestamp}] EVENT: ${content}`
     }
     const direction = entry.type === 'incoming' ? 'IN ' : 'OUT'
     return `[${timestamp}] ${direction}: ${entry.content}`

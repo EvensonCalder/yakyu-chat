@@ -1,5 +1,5 @@
 // @scope.file app.components.occupant_panel
-// @hash sha256:cbb9d4b56d810af2
+// @hash sha256:de72d2a9793bd281
 // @ref default app.hooks.use_room_member_key_status sha256:14acd5fea03413f6
 // @ref default app.ui.bottom_safe_area sha256:29539b3d51229270
 // @ref default app.utils.contrast_color sha256:b5a48c948b45bb0a
@@ -11,7 +11,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.utils.muc_permissions sha256:f394fc9d0def094c
 // @ref default sdk.utils.presence_utils sha256:a6c3b2b5e6e87421
 // Virtualized MUC occupant sidebar and full-screen panel grouping occupants by role and bare JID across connections, with affiliation badges, XEP-0317 hats, OpenPGP key status, and collapsible offline members. Memoizes rows with reference-identity checks on connection arrays and stable empty fallbacks so presence churn only re-renders affected rows.
@@ -884,7 +884,9 @@ export function OccupantPanel({
       {menu.isOpen && menuTarget && (
         <div
           ref={menu.menuRef}
-          className="fixed fluux-popover rounded-lg py-1 z-50 min-w-40"
+          // Measure at the final width before clamping. Opt out of transitions so
+          // reduced motion cannot leave WebKit hit-testing the unclamped position.
+          className="fixed fluux-popover rounded-lg py-1 z-50 min-w-40 w-max max-w-[calc(100vw-1rem)] transition-none"
           style={{ left: menu.position.x, top: menu.position.y }}
         >
           {/* Private message */}

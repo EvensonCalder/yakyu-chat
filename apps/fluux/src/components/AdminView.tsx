@@ -6,7 +6,7 @@
 // @ref default sdk.hooks.use_admin sha256:fd4a3c18c5d877a5
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Coordinate the XMPP server administration workspace across server overview, vhost-scoped user/room lists, entity detail views, ad-hoc command sessions, and the inline AddUserModal.
 
 import { useEffect, useRef, useState } from 'react'

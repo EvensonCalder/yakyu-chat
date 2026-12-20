@@ -1,7 +1,7 @@
 // @scope.file app.components.conversation.explicit_target_browser_adapter
 // @hash sha256:56351937e13dd04f
 // @ref default app.components.conversation.jump_target_visibility sha256:ea2c4d4a91bf733a
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.message_target_element sha256:0b71fdc0efd3db48
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321

@@ -1,7 +1,7 @@
 // @scope.file yakyu_xmpp.sasl
 // @hash sha256:8ddf995c0e0688d5
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
+// @ref default yakyu_xmpp.ns sha256:4de8c8309a9419ae
 // Implement Sans-I/O RFC 5802 / 7677 SCRAM (SHA-512, SHA-256, SHA-1), PLAIN, XEP-0388 SASL2, and XEP-0484 FAST HT-SHA-256-NONE authentication state machines and stanza codecs.
 // Keeps all cryptographic derivation pure Rust and WASM-safe, enforcing constant-time server signature verification and SASLPrep username escaping.
 

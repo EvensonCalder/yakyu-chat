@@ -37,6 +37,8 @@ export interface ScriptedScrollerOptions {
   defaultRowHeight?: number
   /** Height of anything else the list mounts (date separators, loaders). */
   structuralRowHeight?: number
+  /** Include absolutely positioned rows that extend beyond the spacer's current border box. */
+  includePositionedOverflow?: boolean
 }
 
 interface SmoothScroll { from: number; to: number; frame: number; frames: number }
@@ -52,6 +54,7 @@ export class ScriptedScroller {
   width: number
   private readonly defaultRowHeight: number
   private readonly structuralRowHeight: number
+  private readonly includePositionedOverflow: boolean
   private readonly rowHeights = new Map<string, number>()
   private cached: HTMLElement | null = null
   private top = 0
@@ -74,6 +77,7 @@ export class ScriptedScroller {
     this.width = options.width ?? 800
     this.defaultRowHeight = options.defaultRowHeight ?? 100
     this.structuralRowHeight = options.structuralRowHeight ?? 40
+    this.includePositionedOverflow = options.includePositionedOverflow ?? false
   }
 
   // ---- script ---------------------------------------------------------------------------------
@@ -94,9 +98,16 @@ export class ScriptedScroller {
 
   // ---- geometry ---------------------------------------------------------------------------------
 
-  private spacerHeight(): number {
+  private contentHeight(): number {
     const spacer = this.scroller?.querySelector<HTMLElement>('[data-virtualizer-spacer]')
-    return spacer ? parseFloat(spacer.style.height) || 0 : 0
+    if (!spacer) return 0
+    let height = parseFloat(spacer.style.height) || 0
+    if (this.includePositionedOverflow) {
+      for (const row of spacer.querySelectorAll<HTMLElement>(':scope > [data-index]')) {
+        height = Math.max(height, (parseFloat(row.style.top) || 0) + this.rowElementHeight(row))
+      }
+    }
+    return height
   }
 
   get clientHeight(): number { return this.viewportHeight }
@@ -104,7 +115,7 @@ export class ScriptedScroller {
   /** The viewport changes size (composer grows, keyboard opens); observers hear of it on the next layout. */
   setViewportHeight(height: number): void { this.viewportHeight = height }
 
-  get scrollHeight(): number { return Math.max(this.viewportHeight, this.spacerHeight()) }
+  get scrollHeight(): number { return Math.max(this.viewportHeight, this.contentHeight()) }
 
   get maxScrollTop(): number { return Math.max(0, this.scrollHeight - this.viewportHeight) }
 
@@ -139,7 +150,7 @@ export class ScriptedScroller {
   }
 
   private rowElementHeight(element: HTMLElement): number {
-    const id = element.querySelector<HTMLElement>('[data-message-row-id]')?.dataset.messageRowId
+    const id = element.dataset.messageRowId ?? element.querySelector<HTMLElement>('[data-message-row-id]')?.dataset.messageRowId
     return id === undefined ? this.structuralRowHeight : this.rowHeight(id)
   }
 
@@ -180,7 +191,8 @@ export class ScriptedScroller {
       })
     }
     withFallback('clientHeight', e => isScroller(e) ? self.clientHeight : undefined)
-    withFallback('offsetHeight', e => isScroller(e) ? self.clientHeight : isRow(e) ? self.rowElementHeight(e) : undefined)
+    withFallback('offsetHeight', e => isScroller(e) ? self.clientHeight
+      : isRow(e) || (e.hasAttribute('data-message-row-id') && self.scroller?.contains(e)) ? self.rowElementHeight(e) : undefined)
     withFallback('clientWidth', e => isScroller(e) ? self.width : undefined)
     withFallback('offsetWidth', e => isScroller(e) || isRow(e) ? self.width : undefined)
     withFallback('scrollHeight', e => isScroller(e) ? self.scrollHeight : undefined)

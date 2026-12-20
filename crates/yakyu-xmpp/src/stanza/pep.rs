@@ -1,9 +1,9 @@
 // @scope.file yakyu_xmpp.stanza.pep
-// @hash sha256:24c00b5fbe1c6174
+// @hash sha256:09facb4ad63a842f
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
+// @ref default yakyu_xmpp.ns sha256:4de8c8309a9419ae
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// Build and parse XEP-0060/0163 PubSub/PEP publish/query/retract/delete IQs with `publish-options`, incoming PEP headline events, XEP-0373 OpenPGP public-keys-list/pubkey/secretkey items, XEP-0084 Avatars, XEP-0490 MDS displayed markers, Fluux Saved Messages, and XEP-0172 Nicknames.
+// Build and parse XEP-0060/0163 PubSub/PEP publish/query/retract/delete IQs with `publish-options`, incoming PEP headline events, XEP-0373 OpenPGP public-keys-list/pubkey/secretkey items, XEP-0084 Avatars, XEP-0490 MDS displayed markers, Fluux Saved Messages, Fluux Pinned Conversations, and XEP-0172 Nicknames.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use minidom::Element;
@@ -898,6 +898,76 @@ pub fn parse_ignored_users_element(el: &Element) -> Option<Vec<String>> {
     Some(jids)
 }
 
+// --- Fluux Pinned Conversations (`urn:xmpp:fluux:pinned-conversations:0`) ---
+
+/// One entry in `<pinned xmlns='urn:xmpp:fluux:pinned-conversations:0'>`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinnedConversationEntry {
+    /// Bare JID of the pinned chat or room.
+    pub jid: String,
+    /// Conversation kind: `"chat"` or `"room"`.
+    pub kind: String,
+}
+
+/// Build `<pinned xmlns='urn:xmpp:fluux:pinned-conversations:0'><pin jid='...' type='...'/>...</pinned>`.
+///
+/// Only known kinds (`"chat"` and `"room"`) are serialized, bare JIDs are normalized,
+/// and duplicate JIDs are skipped while preserving first-seen order.
+pub fn build_pinned_conversations_element(entries: &[PinnedConversationEntry]) -> Element {
+    let mut root = Element::builder("pinned", ns::FLUUX_PINNED_CONVERSATIONS);
+    let mut seen = std::collections::HashSet::new();
+    for entry in entries {
+        let kind = entry.kind.as_str();
+        if kind != "chat" && kind != "room" {
+            continue;
+        }
+        let jid = bare_jid(entry.jid.trim()).to_owned();
+        if jid.is_empty() || !seen.insert(jid.clone()) {
+            continue;
+        }
+        root = root.append(
+            Element::builder("pin", ns::FLUUX_PINNED_CONVERSATIONS)
+                .attr(crate::nc("jid"), jid.as_str())
+                .attr(crate::nc("type"), kind)
+                .build(),
+        );
+    }
+    root.build()
+}
+
+/// Parse `<pinned xmlns='urn:xmpp:fluux:pinned-conversations:0'>` into an ordered list of
+/// pinned conversations, skipping unknown types and deduplicating bare JIDs while preserving order.
+pub fn parse_pinned_conversations_element(el: &Element) -> Option<Vec<PinnedConversationEntry>> {
+    if !el.is("pinned", ns::FLUUX_PINNED_CONVERSATIONS) {
+        return None;
+    }
+    let mut entries = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for child in el.children() {
+        if child.name() != "pin" {
+            continue;
+        }
+        let Some(raw_jid) = child.attr("jid") else {
+            continue;
+        };
+        let Some(kind) = child.attr("type") else {
+            continue;
+        };
+        if kind != "chat" && kind != "room" {
+            continue;
+        }
+        let jid = bare_jid(raw_jid.trim()).to_owned();
+        if jid.is_empty() || !seen.insert(jid.clone()) {
+            continue;
+        }
+        entries.push(PinnedConversationEntry {
+            jid,
+            kind: kind.to_owned(),
+        });
+    }
+    Some(entries)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1081,5 +1151,62 @@ mod tests {
                 .expect("bare-JID headline PEP event must parse");
         assert_eq!(ok.from, "alice@example.com");
         assert_eq!(ok.node, ns::OPENPGP_PUBLIC_KEYS);
+    }
+
+    #[test]
+    fn pinned_conversations_round_trip_filters_unknown_types_and_deduplicates() {
+        let xml_str = format!(
+            "<pinned xmlns='{}'>\
+                <pin jid='alice@example.org/phone' type='chat'/>\
+                <pin jid='future@example.org' type='channel'/>\
+                <pin jid='team@conference.example.org' type='room'/>\
+                <pin jid='alice@example.org' type='room'/>\
+                <pin jid='' type='chat'/>\
+                <other jid='ignored@example.org' type='chat'/>\
+            </pinned>",
+            ns::FLUUX_PINNED_CONVERSATIONS
+        );
+        let parsed = parse_pinned_conversations_element(&parse_xml(&xml_str).unwrap())
+            .expect("valid pinned element must parse");
+        assert_eq!(
+            parsed,
+            vec![
+                PinnedConversationEntry {
+                    jid: "alice@example.org".into(),
+                    kind: "chat".into(),
+                },
+                PinnedConversationEntry {
+                    jid: "team@conference.example.org".into(),
+                    kind: "room".into(),
+                },
+            ]
+        );
+
+        let rebuilt = build_pinned_conversations_element(&[
+            PinnedConversationEntry {
+                jid: "alice@example.org/desktop".into(),
+                kind: "chat".into(),
+            },
+            PinnedConversationEntry {
+                jid: "bad@example.org".into(),
+                kind: "unknown".into(),
+            },
+            PinnedConversationEntry {
+                jid: "team@conference.example.org".into(),
+                kind: "room".into(),
+            },
+            PinnedConversationEntry {
+                jid: "alice@example.org".into(),
+                kind: "chat".into(),
+            },
+        ]);
+        assert_eq!(
+            parse_pinned_conversations_element(&rebuilt).unwrap(),
+            parsed
+        );
+
+        // Wrong element / namespace returns None.
+        let wrong = parse_xml("<pinned xmlns='urn:xmpp:other'/>").unwrap();
+        assert!(parse_pinned_conversations_element(&wrong).is_none());
     }
 }

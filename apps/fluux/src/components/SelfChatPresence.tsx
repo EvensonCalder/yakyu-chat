@@ -3,7 +3,7 @@
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Self-chat helpers and presentation primitives (useIsSelfChat, useSelfContact, SelfChatAvatar, SelfChatStatus) for the local account's note-to-self conversation and self contact entry, deriving avatar, live presence, and connected devices (current session plus other ownResources) from the connection store and presence machine.
 import { useMemo } from 'react'
 import { getBareJid, getLocalPart, getResource, usePresence, type Contact, type ResourcePresence } from '@fluux/sdk'

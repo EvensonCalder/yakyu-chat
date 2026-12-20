@@ -3,7 +3,7 @@
 // @ref default app.utils.actionable_event_notification sha256:1c4efba9770cf329
 // @ref default sdk.hooks.use_room_moderation sha256:39e0e09ae306441d
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Role-gated MUC voice control wrapper rendering the pending voice-request moderation queue for moderators and replacing the composer with RequestVoicePrompt for visitors (unless whispering is permitted). Filters voiceRequests outside the Zustand selector to preserve selector snapshot identity.
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'

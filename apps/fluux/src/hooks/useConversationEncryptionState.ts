@@ -7,7 +7,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Derive live 1:1 and room encryption state from the SDK manager, exposing partial-recipient missing-key lists, accurate room/plugin unavailability reasons, and on-demand refresh handles.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getBareJid, useConnectionStatus, useXMPPContext } from '@fluux/sdk'

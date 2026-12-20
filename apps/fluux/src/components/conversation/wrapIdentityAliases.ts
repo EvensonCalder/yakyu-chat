@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.wrap_identity_aliases
 // @hash sha256:e1385625ddac78dd
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.stores.wrapped_code_blocks_store sha256:8130670152fae0aa
 // Detects provably in-place archive/origin identity enrichments across consecutive resident message arrays of identical length so wrapped-code-block UI state transfers safely. Fails closed to an empty result if any slot shifts, trims, or changes message identity.
 

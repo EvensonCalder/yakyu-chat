@@ -1,5 +1,5 @@
 // @scope.file sdk.core.namespaces
-// @hash sha256:9d5128c6c80585c8
+// @hash sha256:a2ddf80cb4eef9ff
 // Centralize canonical XMPP and Fluux-specific XML namespace URI constants for all supported XEPs. Acts as the single source of truth shared across stanza parsers, builders, and disco feature checks to prevent typo drift.
 
 /**
@@ -149,6 +149,10 @@ export const NS_CONVERSATIONS_NOTIFY = 'urn:xmpp:fluux:conversations:0+notify'
 // Custom: Fluux saved messages (private PEP node, docs/XEP-SAVED_MESSAGES.md).
 export const NS_SAVED_MESSAGES = 'urn:xmpp:fluux:saved-messages:0'
 export const NS_SAVED_MESSAGES_NOTIFY = 'urn:xmpp:fluux:saved-messages:0+notify'
+
+// Custom: Fluux pinned conversations (private PEP node, docs/XEP-PINNED_CONVERSATIONS.md).
+export const NS_PINNED_CONVERSATIONS = 'urn:xmpp:fluux:pinned-conversations:0'
+export const NS_PINNED_CONVERSATIONS_NOTIFY = 'urn:xmpp:fluux:pinned-conversations:0+notify'
 
 // XEP-0334: Message Processing Hints
 export const NS_HINTS = 'urn:xmpp:hints'

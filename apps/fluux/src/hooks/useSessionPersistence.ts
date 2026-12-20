@@ -18,8 +18,8 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
 // Single owner of startup auto-reconnection across tab sessions, FAST tokens, and native keychain credentials, exposing startupPending synchronously so the login form never flashes ahead of a pending reconnect. Guards stale attempts via an epoch counter, honors replacing login links, and allows at most one keychain fallback retry per settled failure episode to prevent infinite auth loops.
 
 import { prepareNativePushAccount } from '@/hooks/useNativePush'

@@ -1,9 +1,9 @@
 // @scope.file tauri.lib
-// @hash sha256:8842f0234fb04d7c
-// @ref default tauri.core_host sha256:f7651cd063d0ed03
+// @hash sha256:72c9ce3e71a0dc6e
+// @ref default tauri.core_host sha256:a7ed772665c855ea
 // @ref default tauri.android.keyboard_insets sha256:f9c1f7e8fa825215
 // @ref default tauri.native_storage sha256:25787ad873c49d8f
-// @ref default tauri.openpgp sha256:da3984a371b8a1c2
+// @ref default tauri.openpgp sha256:6cfb749dad08fb74
 // @ref default tauri.tls sha256:151429214fd011fd
 // @ref default tauri.xmpp_proxy.mod sha256:c3ee9a39f4a24a06
 // Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, Sequoia-PGP OpenPGP backend, and mobile-safe plugins. On iOS it also initializes keychain-backed storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin and app-sandboxed OpenPGP storage.
@@ -214,7 +214,12 @@ pub fn run() {
             core_host::yakyu_core_dispatch,
             core_host::yakyu_core_snapshot,
             core_host::yakyu_core_webview_ready,
-            core_host::yakyu_core_idle_status
+            core_host::yakyu_core_idle_status,
+            core_host::get_certificate_review,
+            core_host::trust_certificate,
+            core_host::withdraw_certificate_review,
+            core_host::get_trusted_certificate,
+            core_host::forget_trusted_certificate
         ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -248,7 +253,12 @@ pub fn run() {
         core_host::yakyu_core_dispatch,
         core_host::yakyu_core_snapshot,
         core_host::yakyu_core_webview_ready,
-        core_host::yakyu_core_idle_status
+        core_host::yakyu_core_idle_status,
+        core_host::get_certificate_review,
+        core_host::trust_certificate,
+        core_host::withdraw_certificate_review,
+        core_host::get_trusted_certificate,
+        core_host::forget_trusted_certificate
     ]);
     builder
         .plugin(tauri_plugin_notification::init())

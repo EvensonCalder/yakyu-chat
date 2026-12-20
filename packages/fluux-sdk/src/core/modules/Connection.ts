@@ -4,7 +4,7 @@
 // @ref default sdk.connection.sm_session sha256:795caab4b5896835
 // @ref default sdk.connection.state_machine sha256:caa05413964aa7c9
 // @ref default sdk.connection.transport_disposal sha256:5c51eaec2b25ac11
-// @ref default sdk.core.caps sha256:f25f10e6dd74780e
+// @ref default sdk.core.caps sha256:a99a20b03bb06c43
 // @ref default sdk.core.errors sha256:fa6dccf614da9ba0
 // @ref default sdk.core.fast_token_invalidation sha256:150ce6561804a0bc
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
@@ -18,7 +18,7 @@
 // @ref default sdk.core.modules.server_resolution sha256:05b3b0fbcdaac57e
 // @ref default sdk.core.modules.sm_patches sha256:6db62090118fd704
 // @ref default sdk.core.modules.stream_errors sha256:cbbbba183ca2083d
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
 // @ref default sdk.core.sasl_plain_utf8 sha256:051785c360a1afad
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
@@ -2389,7 +2389,7 @@ export class Connection extends BaseModule {
   // @ref default sdk.connection.sm_session sha256:795caab4b5896835
   // @ref default sdk.core.jid sha256:c00739073e04c890
   // @ref default sdk.core.logger sha256:31434abac5cb53fc
-  // @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+  // @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
   // Keep settlement and Stream Management events bound to the owning transport.
   /**
    * Sets up connection event handlers and starts the XMPP connection.

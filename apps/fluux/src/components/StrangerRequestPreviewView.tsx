@@ -1,10 +1,10 @@
 // @scope.file app.components.stranger_request_preview_view
 // @hash sha256:2e2473bb2ae2bbe6
-// @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
+// @ref default app.hooks.use_theme sha256:45a2ea5b5cfc61fc
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Read-only message-request preview pane for incoming non-contact threads, adapting strangerConversations entries into SearchContextMessageList with no composer and exposing Block, Ignore, and Accept actions.
 /**
  * StrangerRequestPreviewView - Read-only message-request preview.

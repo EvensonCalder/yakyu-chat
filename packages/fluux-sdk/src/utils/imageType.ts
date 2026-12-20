@@ -1,5 +1,5 @@
 // @scope.file sdk.utils.image_type
-// @hash sha256:5f6ab632f44f3f5e
+// @hash sha256:a557ee6d7d41d80e
 // Sniffs authoritative image MIME types (JPEG, GIF, PNG, APNG via pre-IDAT acTL chunk inspection, WebP) directly from decoded base64 magic bytes instead of trusting peer-advertised XEP-0084 or vCard-temp MIME metadata.
 
 /**
@@ -80,7 +80,7 @@ export function sniffImageMimeType(base64: string): string | null {
  * Decode base64 to bytes, returning null on malformed input. Avatars are small,
  * so the whole payload is decoded; whitespace (XML-wrapped base64) is stripped.
  */
-function decodeBase64(base64: string): Uint8Array | null {
+export function decodeBase64(base64: string): Uint8Array | null {
   try {
     const clean = base64.replace(/\s/g, '')
     if (!clean) return null

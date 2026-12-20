@@ -1,7 +1,7 @@
 // @scope.file sdk.core.xmppclient
-// @hash sha256:8d39640eb7d3e6ab
+// @hash sha256:b72c95f8901751df
 // @ref default sdk.accounts.storage_scope sha256:357f042466b757da
-// @ref default sdk.accounts.stores sha256:dcdd32e6baa62b00
+// @ref default sdk.accounts.stores sha256:fd4bb5097c447da9
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
 // @ref default sdk.bindings.store_bindings sha256:3056ba95cf8080f7
 // @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
@@ -14,7 +14,7 @@
 // @ref default sdk.core.local_mds_publishes sha256:bbd201d244d5d54b
 // @ref default sdk.core.modules.admin sha256:8ef1b2ec33a8045e
 // @ref default sdk.core.modules.blocking sha256:57bb3bdbf5cde0ff
-// @ref default sdk.core.modules.chat sha256:8ec085f18d48f102
+// @ref default sdk.core.modules.chat sha256:e1707225fd9c57c6
 // @ref default sdk.core.modules.connection sha256:1a4cdaa456ba190a
 // @ref default sdk.core.modules.connection_utils sha256:cfe52d94599cdb68
 // @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
@@ -27,11 +27,12 @@
 // @ref default sdk.core.modules.muc sha256:b88d1a0d1bdf8345
 // @ref default sdk.core.modules.poll sha256:c44ec953edc6ec04
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-// @ref default sdk.core.modules.pub_sub sha256:d371146a60b40394
+// @ref default sdk.core.modules.pub_sub sha256:37768e77588f6f30
 // @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // @ref default sdk.core.modules.roster sha256:2f9656b96dbf7cc0
 // @ref default sdk.core.modules.saved_messages sha256:585dcc6490108fa1
+// @ref default sdk.core.modules.pinned_conversations sha256:e8ea7eb3ed350513
 // @ref default sdk.core.modules.shared_room_read_markers sha256:d0ab199972ae3ed3
 // @ref default sdk.core.modules.sm_patches sha256:6db62090118fd704
 // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
@@ -40,7 +41,7 @@
 // @ref default sdk.core.presence_machine sha256:4a0c1985d7899ca4
 // @ref default sdk.core.presence_reader sha256:8c5edf9158da0175
 // @ref default sdk.core.session_lifecycle sha256:97b0d3bd606523b3
-// @ref default sdk.core.side_effects sha256:52ec526fd909499a
+// @ref default sdk.core.side_effects sha256:aac57f0db68f4d25
 // @ref default sdk.core.stanza_routing sha256:4b887fa89778c600
 // @ref default sdk.diagnostics.channel sha256:fa7ab75198b86f68
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
@@ -192,6 +193,7 @@ import { Blocking } from './modules/Blocking'
 import { Ignore } from './modules/Ignore'
 import { ConversationSync } from './modules/ConversationSync'
 import { SavedMessages } from './modules/SavedMessages'
+import { PinnedConversations } from './modules/PinnedConversations'
 import { Mds } from './modules/Mds'
 import { Push } from './modules/Push'
 import { EntityTime } from './modules/EntityTime'
@@ -230,6 +232,7 @@ interface InternalSurface {
   mds: Mds
   conversationSync: ConversationSync
   savedMessages: SavedMessages
+  pinnedConversations: PinnedConversations
   /** Fetches and merges the conversation list outside a fresh session's setup. */
   refreshConversationList(): Promise<void>
   /**
@@ -902,10 +905,11 @@ export class XMPPClient {
     const conversationSync = new ConversationSync(moduleDeps)
     const mds = new Mds(moduleDeps)
     const savedMessages = new SavedMessages(moduleDeps)
+    const pinnedConversations = new PinnedConversations(moduleDeps)
     this.push = new Push(moduleDeps)
     this.#internal = {
       on: (event, handler) => this.subscribeToBus(event, handler as ClientEvents[typeof event]),
-      mam, mds, conversationSync, savedMessages, entityTime, lastActivity, pubsub,
+      mam, mds, conversationSync, savedMessages, pinnedConversations, entityTime, lastActivity, pubsub,
       refreshConversationList: () => this.sessionLifecycle.refreshConversationList(),
       waitForReplayIngested: (timeoutMs) => this.waitForReplayIngested(timeoutMs),
     }
@@ -1299,7 +1303,7 @@ export class XMPPClient {
   // ============================================================================
 
   // @scope sdk.accounts.connect
-  // @hash sha256:a5dfd261a9ed04b0
+  // @hash sha256:02f710f33f3f0ecd
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
   // @ref sdk.accounts.storage_scope sha256:357f042466b757da : Scope the snapshot and cache initialization before starting transport.
   // @ref default sdk.avatar.restore_own sha256:715fc8dda722bce0
@@ -1358,6 +1362,8 @@ export class XMPPClient {
       stores.chat.getState().switchAccount(scopedJid)
       stores.room.getState().switchAccount(scopedJid)
       stores.ignore.getState().rehydrate()
+      // Before any edit can run: a pin made while offline must extend the saved list, not replace it.
+      stores.pinned.getState().hydrate()
       this.hydratedAccountJid = scopedJid
     }
     if (this.ownsAccountScope && !this.releaseAccountDatabases) {
@@ -1628,11 +1634,11 @@ export class XMPPClient {
   // @scope sdk.accounts.destroy
   // @hash sha256:3090b15081001eff
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-  // @ref sdk.accounts.stores sha256:dcdd32e6baa62b00 : Dispose the stores created for this client.
+  // @ref sdk.accounts.stores sha256:fd4bb5097c447da9 : Dispose the stores created for this client.
   // @ref sdk.avatar.entity_state sha256:fd82181f5c418205 : Cancel the retiring client's avatar lookups.
   // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
   // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-  // @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+  // @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
   // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
   // Invalidate this client's asynchronous work before releasing stores, actors, bindings, and E2EE manager resources.
   /**

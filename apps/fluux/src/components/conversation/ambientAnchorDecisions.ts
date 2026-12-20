@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.ambient_anchor_decisions
-// @hash sha256:eb6ec03f7077b37c
+// @hash sha256:2ecfa5c9619b0459
 // Pure value-only decision rules for ambient reading-position preservation across unread-divider moves and mid-array resident insertions. Gates capture on unchanged tracking state so post-mutation geometry never overwrites the pre-mutation anchor, and separates interior insertions from live-edge arrivals or directional history loads.
 /**
  * Pure decisions for ambient layout preservation.
@@ -122,11 +122,11 @@ export function insertionAnchorApplies(
 }
 
 /**
- * Distinguish a mid-array insertion from the three other ways the resident array changes.
+ * Decide whether a resident change can move the reading point.
  *
- * - A live-edge arrival moves the LAST row. Content added below a scrolled-up reader cannot move
- *   them, and the bottom-pin loop owns the at-bottom case. At the resident bound it also evicts
- *   the row that was first.
+ * - A simple append below the reader leaves their position alone. At capacity that same arrival
+ *   removes content above them. Check that the old first row actually left, since enrichment
+ *   can rename its handle without moving it. The bottom-pin loop owns the at-bottom case.
  * - A load-older/newer batch owns its own directional restore, which must not be fought. It is
  *   identified by a snapshot landing in THIS commit, not merely by a first-id change: at the
  *   resident bound an insertion evicts the oldest row and so moves the first id too.
@@ -160,9 +160,16 @@ export function decideInsertionMutation(input: {
     next.interiorPlacementVersion > tracked.interiorPlacementVersion
   const rowsLandedAboveFirst = input.trackedFirstRowIndex > 0
 
-  const inserted =
-    !input.directionalLoadLanding &&
-    (interiorPlacementAdvanced || rowsLandedAboveFirst || (residentChanged && !bottomMoved))
+  const headEvicted =
+    bottomMoved &&
+    tracked.messageCount === next.messageCount &&
+    tracked.firstMessageId !== undefined &&
+    tracked.firstMessageId !== next.firstMessageId &&
+    input.trackedFirstRowIndex === -1
 
-  return inserted && input.hasAnchor ? { kind: 'preserve' } : { kind: 'retrack' }
+  const preserve =
+    !input.directionalLoadLanding &&
+    (interiorPlacementAdvanced || rowsLandedAboveFirst || headEvicted || (residentChanged && !bottomMoved))
+
+  return preserve && input.hasAnchor ? { kind: 'preserve' } : { kind: 'retrack' }
 }

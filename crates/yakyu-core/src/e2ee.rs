@@ -1,20 +1,20 @@
 // @scope.file yakyu_core.e2ee
 // @hash sha256:33d599a9f519f583
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
 // @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
 // @ref default yakyu_store.models sha256:51c023e139129147
-// @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
-// @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
-// @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
+// @ref default yakyu_xmpp.ns sha256:4de8c8309a9419ae
+// @ref default yakyu_xmpp.stanza.pep sha256:09facb4ad63a842f
+// @ref default yakyu_openpgp.backup sha256:aa1948a5e2febb01
 // @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
 // @ref default yakyu_openpgp.signcrypt sha256:22afc51d402008d0
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // @ref default yakyu_openpgp.trust sha256:1393532151b88382
-// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_core.lib sha256:e8dcb231749dfbdb
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref.ignore tauri.core_host : Calls KeyVaultBackend::is_account_keychain_backed trait method in yakyu_openpgp.storage.
 // Pluggable E2EE abstraction (`E2eeProvider`) and first-class `OpenPgpProvider` implementing XEP-0373/0374 OX signcrypt, RFC 9980 post-quantum anti-downgrade pins (`pqcPeers`), TrustStateSeal v2 tamper detection, cross-device verification sync (`urn:xmpp:fluux:verifications:1`), XEP-0373 §5 multi-key backup/restore, and XEP-0454 `aesgcm://` media crypto.

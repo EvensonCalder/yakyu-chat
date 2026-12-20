@@ -64,10 +64,38 @@
         "expired": "Het certificaat van de server is verlopen. Neem contact op met de serverbeheerder. Als het adres onjuist is, bewerk dan het serverveld hieronder.",
         "nameMismatch": "Het certificaat van de server is uitgegeven voor een andere hostnaam. Controleer het serveradres hieronder of neem contact op met de serverbeheerder.",
         "untrusted": "Het certificaat van de server is zelfondertekend of uitgegeven door een onbekende autoriteit, zodat het niet vertrouwd kan worden. Controleer het serveradres of neem contact op met de serverbeheerder.",
-        "generic": "Het beveiligingscertificaat van de server kon niet worden geverifieerd. Controleer het serveradres hieronder of neem contact op met de serverbeheerder."
+        "generic": "Het beveiligingscertificaat van de server kon niet worden geverifieerd. Controleer het serveradres hieronder of neem contact op met de serverbeheerder.",
+        "retryLeaf": "De server heeft het certificaat dat je zojuist hebt gecontroleerd niet aangeboden. Maak opnieuw verbinding om het huidige certificaat te controleren.",
+        "changed": "Het beveiligingscertificaat van de server kon niet worden geverifieerd. Controleer het serveradres hieronder of neem contact op met de serverbeheerder."
       }
     },
-    "advancedMode": "Geavanceerde modus"
+    "advancedMode": "Geavanceerde modus",
+    "certificate": {
+      "keyChangedTitle": "Serversleutel is gewijzigd",
+      "trustedKey": "Vertrouwde serversleutel",
+      "forgetKey": "Serversleutel vergeten",
+      "mobileIntro": "Vergelijk de SHA-256-vingerafdruk met die van je serverbeheerder, verkregen via een vertrouwd kanaal. Kopieer niet de vingerafdruk die hier staat.",
+      "review": "Certificaat bekijken",
+      "intro": "Vergelijk de vingerafdruk van de serversleutel met die van de serverbeheerder.",
+      "account": "Account",
+      "domain": "Server",
+      "address": "Adres",
+      "validity": "Geldig van {{from}} tot {{to}}",
+      "fingerprint": "Vingerafdruk van de serversleutel (SHA-256)",
+      "paste": "Vingerafdruk van je serverbeheerder (optioneel)",
+      "risk": "Zonder vergelijking kan iemand die de verbinding onderschept een andere sleutel tonen.",
+      "mismatch": "De vingerafdruk komt niet overeen.",
+      "trust": "Vertrouwen en opnieuw proberen",
+      "cancel": "Annuleren",
+      "changedTitle": "Certificaat gewijzigd",
+      "trusted": "Certificaat dat je vertrouwde",
+      "sent": "Certificaat dat de server stuurde",
+      "forget": "Certificaat vergeten",
+      "forgotten": "Bij de volgende keer inloggen gelden de gebruikelijke certificaatcontroles.",
+      "notReviewable": "Dit certificaat is verlopen of uitgegeven voor een andere naam, dus het kan niet worden vertrouwd.",
+      "failed": "Deze stap kon niet worden voltooid: {{error}}"
+    },
+    "browserTlsHint": "Je browser beheert TLS voor beveiligde WebSocket-verbindingen (wss://). Yakyu Chat kan hier geen minimum instellen."
   },
   "sidebar": {
     "updateAvailable": "Update beschikbaar",
@@ -965,7 +993,9 @@
       "deleteConfirmTitle": "{{count}} berichten verwijderen?",
       "deleteConfirmBody": "Hiermee worden de geselecteerde berichten voor iedereen in het gesprek ingetrokken.",
       "deletePartialFailed": "Kon {{count}} berichten niet verwijderen"
-    }
+    },
+    "originalMessageNotFound": "Oorspronkelijk bericht niet gevonden",
+    "fileTypeText": "Tekstbestand"
   },
   "dates": {
     "today": "Vandaag",
@@ -1018,7 +1048,8 @@
       "storage": "Media in de cache op dit apparaat en de ruimte die ze innemen.",
       "updates": "Houd Yakyu Chat up-to-date.",
       "mcp": "Instellingen voor de lokale Claude-brug.",
-      "advanced": "Ontwikkelaarstools en diagnose."
+      "advanced": "Ontwikkelaarstools en diagnose.",
+      "about": "Versie, buildinformatie en helplinks."
     },
     "groups": {
       "general": "Algemeen",
@@ -1584,7 +1615,9 @@
       "enable": "Geavanceerde modus inschakelen",
       "enableDescription": "Toont verbindings- en diagnosehulpmiddelen.",
       "disableDescription": "Schakel de geavanceerde modus uit om dit gedeelte te verbergen.",
-      "disable": "Geavanceerde modus uitschakelen"
+      "disable": "Geavanceerde modus uitschakelen",
+      "consoleSettingsLocation": "Schakel de geavanceerde modus in en kies hier Console tonen of gebruik het opdrachtenpalet.",
+      "minimumLocation": "Het minimale verbindingsniveau staat op het aanmeldscherm en, na het aanmelden, onder Verbinding in Profiel › Account."
     },
     "systemTray": {
       "title": "Systeemvak",
@@ -1697,7 +1730,7 @@
       "version": "TLS-versie",
       "suite": "Versleutelingssuite",
       "group": "Sleuteluitwisselingsgroep",
-      "identity": "Verificatie van serveridentiteit",
+      "identity": "Serveridentiteit",
       "identity_verified": "Geverifieerd",
       "identity_bypassed": "Omzeild",
       "identity_unknown": "Niet beschikbaar",
@@ -1705,7 +1738,8 @@
       "retired-draft": "Ingetrokken sleuteluitwisselingsontwerp; niet noodzakelijk gekraakt",
       "prohibited-rc4": "RC4-suite verboden door RFC 7465",
       "hybridNote": "Niveau 3 betreft sleuteluitwisseling, niet postkwantum-authenticatie van de server.",
-      "reportingOnly": "Het niveau van de actieve verbinding staat los van het gekozen minimum."
+      "reportingOnly": "Het niveau van de actieve verbinding staat los van het gekozen minimum.",
+      "identity_pinned": "Vertrouwde serversleutel"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1719,7 +1753,10 @@
     "company": "Bedrijf",
     "email": "E-mail",
     "country": "Land",
-    "saveFieldError": "Kan profielveld niet opslaan"
+    "saveFieldError": "Kan profielveld niet opslaan",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Vertrouwd certificaat",
+    "trustedCertificateDescription": "Je vertrouwde dit servercertificaat voor {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP-console",
@@ -1830,7 +1867,9 @@
     "createQuickChat": "Snelle chat aanmaken",
     "goTo": "Ga naar...",
     "closeModalPanelBlur": "Venster/paneel sluiten/focus verwijderen",
-    "quitApp": "App afsluiten"
+    "quitApp": "App afsluiten",
+    "closeConversation": "Gesprek sluiten",
+    "togglePin": "Gesprek vastmaken of losmaken"
   },
   "upload": {
     "attachFile": "Bestand bijvoegen",
@@ -2325,7 +2364,8 @@
   },
   "preview": {
     "fetchFailed": "Ophalen van voorbeeld mislukt",
-    "loadFailed": "Laden van voorbeeld mislukt"
+    "loadFailed": "Laden van voorbeeld mislukt",
+    "archive": "Archief"
   },
   "download": {
     "failed": "Downloaden mislukt"
@@ -2339,6 +2379,34 @@
     "description": "Geldt voor dit account op dit apparaat.",
     "invalid": "Opgeslagen minimum is ongeldig of niet ondersteund",
     "failureTitle": "Verbindingsminimum niet bereikt",
-    "failureBody": "Er zijn geen aanmeldgegevens verzonden. Probeer opnieuw of bewerk de server zonder uw minimum te wijzigen."
+    "failureBody": "Er zijn geen aanmeldgegevens verzonden. Probeer opnieuw of bewerk de server zonder uw minimum te wijzigen.",
+    "level1Option": "Niveau 1 of hoger — TLS 1.2+",
+    "level2Option": "Niveau 2 of hoger — TLS 1.3",
+    "level3Option": "Alleen niveau 3 — Hybride TLS 1.3"
+  },
+  "tlsHelp": {
+    "liveTitle": "Over TLS-niveaus",
+    "minimumTitle": "Over minimumniveaus",
+    "rule": "Als je een minimum instelt, blokkeert Yakyu Chat het aanmelden wanneer de verbinding daar niet aan voldoet.",
+    "scope": "Deze niveaus beschrijven TLS tussen Yakyu Chat en je server, niet de end-to-endversleuteling van berichten of verbindingen tussen servers.",
+    "requirements": "Niveaus 1–3 vereisen een geverifieerde serveridentiteit, een goedgekeurde cipher suite en een goedgekeurde methode voor sleuteluitwisseling. Een vertrouwde sleutel voor dit account kan de serveridentiteit verifiëren.",
+    "requirementsMobile": "Niveaus 1–3 vereisen een geverifieerde serveridentiteit, een goedgekeurde cipher suite en een goedgekeurde methode voor sleuteluitwisseling. Een vertrouwde sleutel voor dit account kan de serveridentiteit verifiëren. De verbinding moet nog steeds voldoen aan de versleutelingsvereisten van het niveau.",
+    "level": "Niveau {{level}}",
+    "level1": "TLS 1.2 met klassieke sleuteluitwisseling.",
+    "level2": "TLS 1.3 met klassieke sleuteluitwisseling.",
+    "level3": "TLS 1.3 met hybride postkwantumsleuteluitwisseling (klassiek en ML-KEM).",
+    "level0": "Niveau 0 waarschuwt voor een verouderd algoritme; je kunt het niet als minimum kiezen.",
+    "none": "Behoudt de normale onderhandeling zonder een TLS-niveau te vereisen.",
+    "accept1": "Accepteert niveaus 1, 2 en 3.",
+    "accept2": "Accepteert niveaus 2 en 3.",
+    "accept3": "Accepteert alleen niveau 3.",
+    "availability": "Nieuwe keuzes hangen af van wat deze appversie kan afdwingen, niet van het huidige verbindingsniveau."
+  },
+  "pins": {
+    "pinChat": "Chat vastmaken",
+    "unpinChat": "Chat losmaken",
+    "pinRoom": "Ruimte vastmaken",
+    "unpinRoom": "Ruimte losmaken",
+    "pinned": "Vastgemaakt"
   }
 }

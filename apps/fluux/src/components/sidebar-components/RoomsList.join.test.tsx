@@ -46,6 +46,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
 })
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useRoomStore: (selector: (s: Record<string, unknown>) => unknown) =>
     selector({
       roomSidebarJids: () => [`bookmarked ${h.room?.jid ?? ''}`],

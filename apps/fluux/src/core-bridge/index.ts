@@ -1,10 +1,10 @@
 // @scope.file fluux.core_bridge.index
 // @hash sha256:1439f9524931c2cd
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
+// @ref default fluux.core_bridge.types sha256:5bf56c8b3a2a2404
 // @ref default fluux.core_bridge.tauri_bridge sha256:eb414c099b201734
 // @ref default fluux.core_bridge.wasm_worker_bridge sha256:196b8036b0c7404e
-// @ref default fluux.core_bridge.hydrate sha256:ca7c9966ecfc0df8
+// @ref default fluux.core_bridge.hydrate sha256:937ea5eb2872c794
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
 // @ref default fluux.core_bridge.adapter.index sha256:eaa8ebbd7098b8da
 // Unified `CoreBridge` entrypoint auto-detecting Tauri (`window.__TAURI_INTERNALS__`) vs Browser Web Worker (`WasmWorkerCoreBridge`) and re-exporting all bridge types, transports, state hydration helpers, runtime singleton, and strangler-fig SDK adapters.

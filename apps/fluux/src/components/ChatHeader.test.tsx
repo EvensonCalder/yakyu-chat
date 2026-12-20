@@ -44,6 +44,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
 }))
 
 vi.mock('@fluux/sdk/react', () => ({
+  usePinnedStore: (selector: (s: { pins: never[] }) => unknown) => selector({ pins: [] }),
   useRosterStore: (selector: (state: { contacts: Map<string, Contact> }) => unknown) => {
     return selector({ contacts: mockRosterContacts })
   },
@@ -546,7 +547,7 @@ describe('ChatHeader', () => {
       expect(onUnarchive).toHaveBeenCalledTimes(1)
     })
 
-    it('does not render the conversation menu in group chat mode', () => {
+    it('offers only Pin chat in group chat mode when no other header action applies', () => {
       render(
         <ChatHeader
           name="Room"
@@ -558,9 +559,10 @@ describe('ChatHeader', () => {
         />
       )
 
+      openMenu()
       expect(
-        screen.queryByRole('button', { name: 'contacts.actionsMenu' })
-      ).not.toBeInTheDocument()
+        within(screen.getByRole('menu')).getAllByRole('menuitem').map((item) => item.textContent)
+      ).toEqual(['pins.pinChat'])
     })
   })
   // Right-click on the contact opens Fluux's contact menu (same entries as the ⋯ menu).
@@ -595,8 +597,8 @@ describe('ChatHeader', () => {
       const notPrevented = rightClick(screen.getByRole('heading', { name: 'Alice' }))
       expect(notPrevented).toBe(false) // default prevented
       expect(rows()).toEqual([
-        'sidebar.viewProfile', 'contacts.copyAddress', 'chat.searchInConversation', 'contacts.rename',
-        'conversations.archive', 'contacts.blockUser', 'contacts.removeFromRoster',
+        'sidebar.viewProfile', 'contacts.copyAddress', 'chat.searchInConversation', 'pins.pinChat',
+        'contacts.rename', 'conversations.archive', 'contacts.blockUser', 'contacts.removeFromRoster',
       ])
     })
 
@@ -613,8 +615,8 @@ describe('ChatHeader', () => {
       renderHeader({ onRenameContact: undefined, onRemoveContact: undefined, onAddContact: vi.fn() })
       rightClick(screen.getByRole('heading', { name: 'Alice' }))
       expect(rows()).toEqual([
-        'sidebar.viewProfile', 'contacts.copyAddress', 'chat.searchInConversation', 'contacts.addToContacts',
-        'conversations.archive', 'contacts.blockUser',
+        'sidebar.viewProfile', 'contacts.copyAddress', 'chat.searchInConversation', 'pins.pinChat',
+        'contacts.addToContacts', 'conversations.archive', 'contacts.blockUser',
       ])
     })
 

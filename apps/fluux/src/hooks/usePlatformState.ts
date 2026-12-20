@@ -1,17 +1,17 @@
 // @scope.file app.hooks.use_platform_state
-// @hash sha256:40077e7fb5968802
+// @hash sha256:a0d200e2f2c0adf6
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:13d5b75542612959
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.hooks.use_system_state sha256:b352bd5daf28f51e
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
-// @ref default fluux.core_bridge.adapter.client sha256:b540df130d43e9cb
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
+// @ref default fluux.core_bridge.adapter.client sha256:658a907317d8e1fe
 // Coordinates OS idle detection, sleep/wake/keepalive reconnects, WKWebView long-sleep reload with post-reload cooldown, proxy-close diagnostics, and XState presence sync across web and Tauri. Distinguishes real sleep (>= 3 min) and active-display wakes from macOS DarkWake/PowerNap and background timer throttling.
 
 import { useEffect, useRef, useState, useCallback } from 'react'
@@ -317,6 +317,7 @@ export function usePlatformState() {
 
   const lastActivityRef = useRef(Date.now())
   const lastActivityEventRef = useRef(0)
+  const isIdleSignaledRef = useRef(false)
   const lastWakeTimeRef = useRef(0)
   const hiddenAtRef = useRef<number | null>(null)
   const lastHeartbeatRef = useRef(Date.now())
@@ -334,6 +335,9 @@ export function usePlatformState() {
 
   useEffect(() => {
     statusRef.current = status
+    if (status !== 'online') {
+      isIdleSignaledRef.current = false
+    }
   }, [status])
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -491,6 +495,7 @@ export function usePlatformState() {
       }
     }
 
+    isIdleSignaledRef.current = false
     notifyActive()
   }, [notifyActive, markOsIdleUnavailable])
 
@@ -526,17 +531,20 @@ export function usePlatformState() {
       idleSource = 'DOM'
     }
 
-    // Debug log when approaching threshold
+    // Only log & signal idle on transition (avoid spamming XML console every 30s while already idle)
     const idleSeconds = Math.round(idleMs / 1000)
     const thresholdSeconds = autoAwayConfig.idleThresholdMs / 1000
-    if (idleSeconds >= thresholdSeconds - 60) {
-      logEvent(`[checkIdle] Idle time: ${idleSeconds}s / ${thresholdSeconds}s threshold (source: ${idleSource})`)
-    }
-
     if (idleMs >= autoAwayConfig.idleThresholdMs) {
-      logEvent(`Idle threshold reached (${idleSeconds}s), signaling SDK`)
-      const idleSince = new Date(Date.now() - idleMs)
-      notifyIdle(idleSince)
+      if (!isIdleSignaledRef.current) {
+        isIdleSignaledRef.current = true
+        logEvent(`[checkIdle] Idle threshold reached (${idleSeconds}s / ${thresholdSeconds}s, source: ${idleSource}), signaling SDK`)
+        const idleSince = new Date(Date.now() - idleMs)
+        notifyIdle(idleSince)
+      }
+      return
+    }
+    if (isIdleSignaledRef.current) {
+      isIdleSignaledRef.current = false
     }
   }, [autoAwayConfig.enabled, autoAwayConfig.idleThresholdMs, notifyIdle, markOsIdleUnavailable, logEvent])
 

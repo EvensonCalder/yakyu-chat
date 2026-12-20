@@ -3,7 +3,7 @@
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Syncs theme mode, active theme ID, font size, and accent preset with XMPP PEP (XEP-0223), hydrating on connect and debouncing local saves while migrating legacy default theme IDs.
 // Keeps font size local on platforms following OS text size while preserving the server's stored font size on publish.
 import { useEffect, useRef } from 'react'

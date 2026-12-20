@@ -1,19 +1,16 @@
 // @scope.file app.utils.build_copy_text
-// @hash sha256:9ae5bd9b0acf2fe4
+// @hash sha256:9ca688d5fecd6b90
 // Pure, DOM-free multi-message clipboard formatter shared by mounted-DOM and virtualized store-backed copy paths, grouping non-empty messages under localized date headers and returning null for single-message selections.
 /**
  * buildCopyText — formats a multi-message clipboard selection as date-grouped text.
  *
  * Pure (no DOM) so it can serve BOTH copy paths identically:
- *  - the mounted-DOM path (`useMessageCopyFormatter`), which reads metadata from
- *    `data-message-*` attributes, and
- *  - the store-backed path, which reconstructs the metadata from the in-memory
- *    message array for the virtualized list (whose windowed DOM lacks the date
- *    separators the DOM path reads).
+ *  - the mounted-DOM path, which reads copy metadata from each message bubble, and
+ *  - the store-backed path, which reconstructs it from the in-memory message array.
  *
- * Output mirrors the long-standing inline formatter: messages grouped by date,
- * each date preceded by a "— Weekday, Month D, YYYY —" header (blank line between
- * groups), each message as "From HH:MM\nbody". Returns null when fewer than two
+ * Each group starts with a full date in the reader's locale (rather than a
+ * relative label like Today, which would lose meaning after pasting). Each
+ * message is written as "From HH:MM\nbody". Returns null when fewer than two
  * messages carry text — single-message selections fall back to the browser's
  * native copy.
  *
@@ -22,14 +19,13 @@
  * what is empty and how lines are laid out.
  */
 import { format, parseISO } from 'date-fns'
-import i18n from 'i18next'
 
 export interface CopyMessageMeta {
   id: string
   from: string
   time: string
   body: string
-  /** Date-separator key ('yyyy-MM-dd'), or '' when unknown (uses the fallback). */
+  /** Local day key ('yyyy-MM-dd'), or '' when unknown (uses the fallback). */
   date: string
 }
 
@@ -51,7 +47,6 @@ export function buildCopyText(
   const dated = withBody.map((m) => m.date).filter((d) => d.length > 0)
   const earliestDate = dated.length ? dated.reduce((a, b) => (b < a ? b : a)) : undefined
   const fallbackDate = opts.fallbackDate ?? earliestDate ?? format(new Date(), 'yyyy-MM-dd')
-  const locale = opts.locale || i18n.language || 'en'
 
   const byDate = new Map<string, CopyMessageMeta[]>()
   for (const msg of withBody) {
@@ -61,6 +56,7 @@ export function buildCopyText(
     else byDate.set(key, [msg])
   }
 
+  const headingFormat = new Intl.DateTimeFormat(opts.locale ? [opts.locale, 'en-US'] : 'en-US', { dateStyle: 'full' })
   const lines: string[] = []
   const sortedDates = [...byDate.keys()].sort()
   sortedDates.forEach((dateStr, dateIndex) => {
@@ -69,12 +65,7 @@ export function buildCopyText(
     try {
       const parsed = parseISO(dateStr)
       if (Number.isNaN(parsed.getTime())) throw new Error('Invalid date')
-      header = new Intl.DateTimeFormat(locale, {
-        weekday: 'long',
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      }).format(parsed)
+      header = headingFormat.format(parsed)
     } catch {
       header = dateStr
     }

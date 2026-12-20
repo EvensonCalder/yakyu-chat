@@ -1,14 +1,14 @@
 // @scope.file app.hooks.use_conversation_thread
 // @hash sha256:4eaf3a03b99eb175
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.hooks.use_find_on_page sha256:343c8ad0654fdad3
 // @ref default app.hooks.use_message_list_handle sha256:01e236aea044d247
 // @ref default app.hooks.use_pending_attachment sha256:9102873fcf7ba80a
-// @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
+// @ref default app.hooks.use_theme sha256:45a2ea5b5cfc61fc
 // @ref default app.utils.message_utils sha256:51871f3c4bfc8a93
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.stores.shared.viewport_evidence sha256:6c254d6603f8c9d2
 // Composes shared chat and room thread mechanics including reply/edit staging, pending attachments, file drop, find-on-page, keyboard selection, viewport live-edge evidence, read-pointer updates, and easter-egg/reaction mentions.
 // Enforces mutual exclusion between reply and edit states and scopes async actions and viewport generation tokens to the active store, account, and thread.

@@ -1,7 +1,7 @@
 // @scope.file sdk.core.modules.roster
 // @hash sha256:2f9656b96dbf7cc0
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
-// @ref default sdk.core.caps sha256:f25f10e6dd74780e
+// @ref default sdk.core.caps sha256:a99a20b03bb06c43
 // @ref default sdk.core.clients sha256:14dd4cf7f0b726b4
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc

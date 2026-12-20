@@ -1,8 +1,8 @@
 // @scope.file app.components.settings_components.appearance_settings
-// @hash sha256:22e541b95defe3d5
+// @hash sha256:73c85f3e2013d6c6
 // @ref default app.themes.builtins.index sha256:cfcca2ec796efaab
 // Manage theme mode (dark/light/system), layout density, built-in and imported JSON themes, accent presets, and toggleable custom CSS snippets with an inline editor modal. Validates imported theme JSON (`id`, `name`, `variables`) before installation and prevents removing built-in themes.
-import { useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sun, Moon, Monitor, Upload, Trash2, Pencil, Plus, RotateCcw } from 'lucide-react'
 import { useSettingsStore, type ThemeMode, type DensityMode } from '@/stores/settingsStore'
@@ -192,6 +192,25 @@ function SnippetEditorModal({
 }
 
 
+function useIsDarkPreview(mode: ThemeMode): boolean {
+  const lightQuery = useMemo(
+    () => (mode === 'system' ? window.matchMedia?.('(prefers-color-scheme: light)') ?? null : null),
+    [mode],
+  )
+  const subscribe = useCallback((onChange: () => void) => {
+    lightQuery?.addEventListener('change', onChange)
+    return () => lightQuery?.removeEventListener('change', onChange)
+  }, [lightQuery])
+
+  const systemIsLight = useSyncExternalStore(
+    subscribe,
+    () => lightQuery?.matches ?? false,
+    () => false,
+  )
+  return mode === 'dark' || (mode === 'system' && !systemIsLight)
+}
+
+
 export function AppearanceSettings() {
   const { t } = useTranslation()
   const themeMode = useSettingsStore((s) => s.themeMode)
@@ -221,7 +240,7 @@ export function AppearanceSettings() {
   const allThemes = getAllThemes()
   const activeCustomTheme = allThemes.find(theme => theme.id === activeThemeId && !getBuiltinTheme(theme.id))
   const activeCssCount = snippets.filter(snippet => snippet.enabled).length
-  const isDark = themeMode === 'dark' || (themeMode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const isDark = useIsDarkPreview(themeMode)
 
   /** Handle theme JSON file import */
   function handleThemeImport(e: React.ChangeEvent<HTMLInputElement>) {

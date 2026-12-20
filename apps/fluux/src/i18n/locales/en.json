@@ -65,9 +65,37 @@
         "expired": "The server's certificate has expired. Contact the server administrator. If the address is wrong, edit the server field below.",
         "nameMismatch": "The server's certificate was issued for a different host name. Check the server address below, or contact the server administrator.",
         "untrusted": "The server's certificate is self-signed or issued by an unknown authority, so it can't be trusted. Check the server address, or contact the server administrator.",
-        "generic": "The server's security certificate could not be verified. Check the server address below, or contact the server administrator."
+        "generic": "The server's security certificate could not be verified. Check the server address below, or contact the server administrator.",
+        "retryLeaf": "The server did not present the certificate you just reviewed. Select Connect to check what the server presents now.",
+        "changed": "The server's security certificate could not be verified. Check the server address below, or contact the server administrator."
       }
-    }
+    },
+    "certificate": {
+      "keyChangedTitle": "Server key changed",
+      "trustedKey": "Trusted server key",
+      "forgetKey": "Forget server key",
+      "mobileIntro": "Compare the SHA-256 fingerprint with one you get from your server administrator through a trusted channel. Do not copy the fingerprint shown here.",
+      "review": "Review certificate",
+      "intro": "Compare the server key fingerprint with the one from your server administrator.",
+      "account": "Account",
+      "domain": "Server",
+      "address": "Address",
+      "validity": "Valid from {{from}} to {{to}}",
+      "fingerprint": "Server key fingerprint (SHA-256)",
+      "paste": "Fingerprint from your server administrator (optional)",
+      "risk": "If you leave this empty, you trust the server key without checking it. Anyone who intercepts this connection could present a different key.",
+      "mismatch": "The fingerprint does not match.",
+      "trust": "Trust and retry",
+      "cancel": "Cancel",
+      "changedTitle": "Certificate changed",
+      "trusted": "Certificate you trusted",
+      "sent": "Certificate the server sent",
+      "forget": "Forget certificate",
+      "forgotten": "The next sign-in uses the usual certificate checks.",
+      "notReviewable": "This certificate is expired or issued for another name, so it cannot be trusted.",
+      "failed": "Could not complete this step: {{error}}"
+    },
+    "browserTlsHint": "Your browser controls TLS for secure WebSocket (wss://). Yakyu Chat cannot set a minimum here."
   },
   "sidebar": {
     "updateAvailable": "Update available",
@@ -965,7 +993,9 @@
       "deleteConfirmTitle": "Delete {{count}} messages?",
       "deleteConfirmBody": "This will retract the selected messages for everyone in the conversation.",
       "deletePartialFailed": "Could not delete {{count}} messages"
-    }
+    },
+    "originalMessageNotFound": "Original message not found",
+    "fileTypeText": "Text"
   },
   "dates": {
     "today": "Today",
@@ -1015,7 +1045,8 @@
       "storage": "Media cached on this device and the space it uses.",
       "updates": "Keep Yakyu Chat up to date.",
       "mcp": "Settings for the local Claude bridge.",
-      "advanced": "Developer tools and diagnostics."
+      "advanced": "Developer tools and diagnostics.",
+      "about": "Version, build information and help links."
     },
     "groups": {
       "general": "General",
@@ -1052,7 +1083,9 @@
       "enable": "Enable advanced mode",
       "enableDescription": "Show connection and diagnostic tools.",
       "disableDescription": "Turn advanced mode back off to hide this section.",
-      "disable": "Disable advanced mode"
+      "disable": "Disable advanced mode",
+      "consoleSettingsLocation": "Turn on Advanced mode, then choose Show Console here or use the command palette.",
+      "minimumLocation": "The minimum connection level appears on the sign-in screen and, once signed in, under Connection in Profile › Account."
     },
     "encryption": {
       "openpgpName": "OpenPGP",
@@ -1697,7 +1730,7 @@
       "version": "TLS version",
       "suite": "Cipher suite",
       "group": "Key exchange group",
-      "identity": "Server identity verification",
+      "identity": "Server identity",
       "identity_verified": "Verified",
       "identity_bypassed": "Bypassed",
       "identity_unknown": "Not available",
@@ -1705,7 +1738,8 @@
       "retired-draft": "Retired key exchange draft; not necessarily broken",
       "prohibited-rc4": "RC4 cipher suite prohibited by RFC 7465",
       "hybridNote": "Level 3 covers key exchange, not post-quantum server authentication.",
-      "reportingOnly": "The live connection level is separate from any chosen minimum."
+      "reportingOnly": "The live connection level is separate from any chosen minimum.",
+      "identity_pinned": "Trusted server key"
     },
     "connectionMethod_proxy": "TCP/TLS",
     "connectionMethod_websocket": "WebSocket",
@@ -1719,7 +1753,10 @@
     "company": "Company",
     "email": "Email",
     "country": "Country",
-    "saveFieldError": "Failed to save profile field"
+    "saveFieldError": "Failed to save profile field",
+    "trustedServerKeyDescription": "{{domain}} · SHA-256: {{fingerprint}}",
+    "trustedCertificate": "Trusted certificate",
+    "trustedCertificateDescription": "You trusted this server certificate for {{domain}}. SHA-256: {{fingerprint}}"
   },
   "console": {
     "title": "XMPP Console",
@@ -1802,6 +1839,13 @@
     "canvasUnsupported": "Canvas not supported",
     "preview": "Preview"
   },
+  "pins": {
+    "pinChat": "Pin chat",
+    "unpinChat": "Unpin chat",
+    "pinRoom": "Pin room",
+    "unpinRoom": "Unpin room",
+    "pinned": "Pinned"
+  },
   "shortcuts": {
     "title": "Keyboard Shortcuts",
     "navigation": "Navigation",
@@ -1813,6 +1857,7 @@
     "toggleLightDarkMode": "Toggle light/dark mode",
     "javascriptConsole": "JavaScript Console (if enabled)",
     "nextUnread": "Next unread conversation",
+    "togglePin": "Pin or unpin conversation",
     "messagesView": "Messages view",
     "roomsView": "Rooms view",
     "connectionsView": "Connections view",
@@ -1830,7 +1875,8 @@
     "createQuickChat": "Create quick chat",
     "goTo": "Go to...",
     "closeModalPanelBlur": "Close modal/panel/blur input",
-    "quitApp": "Quit app"
+    "quitApp": "Quit app",
+    "closeConversation": "Close conversation"
   },
   "upload": {
     "attachFile": "Attach file",
@@ -2325,7 +2371,8 @@
   },
   "preview": {
     "fetchFailed": "Failed to fetch preview",
-    "loadFailed": "Failed to load preview"
+    "loadFailed": "Failed to load preview",
+    "archive": "Archive"
   },
   "download": {
     "failed": "Download failed"
@@ -2339,6 +2386,27 @@
     "description": "Applies to this account on this device.",
     "invalid": "Stored minimum is invalid or unsupported",
     "failureTitle": "Connection minimum not met",
-    "failureBody": "No sign-in data was sent. Retry or edit the server without changing your minimum."
+    "failureBody": "No sign-in data was sent. Retry or edit the server without changing your minimum.",
+    "level1Option": "Level 1 or higher — TLS 1.2+",
+    "level2Option": "Level 2 or higher — TLS 1.3",
+    "level3Option": "Level 3 only — TLS 1.3 hybrid"
+  },
+  "tlsHelp": {
+    "liveTitle": "About TLS levels",
+    "minimumTitle": "About minimum levels",
+    "rule": "If you set a minimum, Yakyu Chat blocks sign-in when the connection doesn’t meet it.",
+    "scope": "These levels describe TLS between Yakyu Chat and your server, not end-to-end message encryption or connections between servers.",
+    "requirements": "Levels 1–3 require verified server identity, an approved cipher suite and an approved key exchange method. A server key you trusted for this account can verify the server’s identity.",
+    "requirementsMobile": "Levels 1–3 require verified server identity, an approved cipher suite and an approved key exchange method. A server key you trusted for this account can verify the server’s identity, even if you did not compare its fingerprint. The connection must still meet the encryption requirements of the level.",
+    "level": "Level {{level}}",
+    "level1": "TLS 1.2 with classical key exchange.",
+    "level2": "TLS 1.3 with classical key exchange.",
+    "level3": "TLS 1.3 with hybrid post-quantum key exchange (classical and ML-KEM).",
+    "level0": "Level 0 warns about an obsolete algorithm; it isn’t a minimum you can choose.",
+    "none": "Keeps normal negotiation without adding a TLS level requirement.",
+    "accept1": "Accepts levels 1, 2 and 3.",
+    "accept2": "Accepts levels 2 and 3.",
+    "accept3": "Accepts only level 3.",
+    "availability": "New choices depend on what this app build can enforce, not the current connection level."
   }
 }

@@ -1,7 +1,7 @@
 // @scope.file sdk.connection.state_machine
 // @hash sha256:caa05413964aa7c9
 // @implements spec.connection sha256:695901b5840f8b1c
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
 // Owns retry transitions and receives the negotiated resume window from the transport.
 
 /**

@@ -1,5 +1,5 @@
 // @scope.file sdk.core.types.connection
-// @hash sha256:51d5b2fdec5e9f57
+// @hash sha256:0acc6777ad194f77
 // Define connection lifecycle and transport domain types, including ConnectionStatus, ConnectionMethod, SystemState, ClientState, ConnectOptions, DiscoveryFailure, and XEP-0198 SmResumptionState (capturing bound JIDs and negotiated resumption windows).
 
 /**
@@ -125,6 +125,8 @@ export interface ConnectOptions {
   server: string
   /** XMPP resource identifier (e.g., 'desktop', 'web', 'mobile') */
   resource?: string
+  /** One native certificate review challenge, scoped to this explicit retry only. */
+  certificateApproval?: string
   /**
    * XEP-0198 Stream Management state for session resumption.
    * Used internally to restore sessions after page reload.

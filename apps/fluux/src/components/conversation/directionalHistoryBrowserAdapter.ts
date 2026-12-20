@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.directional_history_browser_adapter
 // @hash sha256:bf60a86556570a7b
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // Browser-side capture, live scroll-following, and restore executor for directional history loads. Follows the reader's top-visible anchor while a fetch is in flight (handling iOS top bounce and mid-load scrolling), cancels WebKit kinetic momentum on restore, and holds the virtualizer anchor until settlement.
 import { noteScrollWrite } from './scrollGestureTelemetry'

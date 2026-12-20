@@ -1,5 +1,5 @@
 // @scope.file sdk.core.side_effect_host
-// @hash sha256:5996df0ecf127035
+// @hash sha256:78ca9ef91bee7f77
 // Declare the narrowed, concern-specific SideEffectHost port interfaces that store side effects invoke on the client without importing XMPPClient directly. Breaks circular dependency cycles between the client and side-effect modules while structural conformance is statically verified.
 
 /**
@@ -31,6 +31,8 @@ import type { RoomAffiliation } from './types/room'
 import type { ConversationTarget } from './e2ee/types'
 import type { DisplayedMarkerFetchResult } from './modules/Mds'
 import type { SyncedConversation } from './modules/ConversationSync'
+import type { PinnedFetch } from './modules/PinnedConversations'
+import type { PinnedConversation } from './types/pinned'
 import type { PepFetch } from './modules/PepNode'
 import type { SavedMessage } from './types/saved'
 
@@ -99,6 +101,12 @@ export interface SavedMessagesSideEffectHost {
   open(items: SavedMessage[]): Promise<{ entries: SavedMessage[]; locked: string[]; rejected: string[]; sealedSeen: number }>
 }
 
+/** The pinned-conversations node operations the sync side effect drives. */
+export interface PinnedConversationsSideEffectHost {
+  fetch(timeoutMs?: number): Promise<PinnedFetch>
+  publish(pins: PinnedConversation[]): Promise<void>
+}
+
 /** Capability discovery and search probes owned by background session preparation. */
 export interface DiscoverySideEffectHost {
   fetchServerInfo(): Promise<void>
@@ -150,6 +158,7 @@ export interface SideEffectHost extends SDKEventSource {
     readonly mds: MdsSideEffectHost
     readonly conversationSync: ConversationSyncSideEffectHost
     readonly savedMessages: SavedMessagesSideEffectHost
+    readonly pinnedConversations: PinnedConversationsSideEffectHost
     /**
      * Fetches the conversation list and merges it, which raises
      * `conversationListReady` when the server answers.

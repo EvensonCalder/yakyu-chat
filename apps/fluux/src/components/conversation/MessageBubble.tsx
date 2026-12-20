@@ -1,21 +1,24 @@
 // @scope.file ui.message_bubble
-// @hash sha256:d0f2ecaad3705295
+// @hash sha256:5503acf1767f3d9f
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.avatar sha256:b14db9e53632207b
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default app.components.conversation.large_emoji sha256:0c1ce785e682a4a4
+// @ref default app.components.conversation.room_reply_quote_layout sha256:62080664c004aaad
+// @ref default app.components.conversation.room_toolbar_gate sha256:6e7e813c07263fab
 // @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
 // @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
-// @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
-// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_grouping sha256:218b1529e7fe66ac
+// @ref default app.components.conversation.message_row_identity sha256:22f9515f8f8a7e1c
 // @ref default app.components.conversation.message_target_context sha256:ff0eec4b838f7901
 // @ref default app.components.conversation.message_trust sha256:6eb5d13716d6ebbe
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
 // @ref default app.components.conversation.use_saved_message_action sha256:566cd8b2eaf631eb
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
-// @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
+// @ref default app.hooks.use_context_menu sha256:c7b92ce014f24e43
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.copy_message_body sha256:989c9103a617269f
@@ -25,7 +28,7 @@
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.room_message_link sha256:c5623a252000fcc2
-// @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
+// @ref default app.utils.thumbnail sha256:e4836881f7251722
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.utils.forward_origin sha256:313a572e69778592
 // @ref default sdk.utils.message_preview sha256:14e4e7fbc4e84b22
@@ -38,22 +41,25 @@ import { iosHaptic } from '@/platform/ios/haptics'
  * Uses composition to handle view-specific rendering while sharing
  * the common bubble structure.
  */
-import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useContext, memo, type CSSProperties, type ReactNode } from 'react'
+import { useState, useDeferredValue, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useContext, memo, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { format } from 'date-fns'
 import { Bookmark, Check, CornerUpRight, AlertCircle, RefreshCw, Shield, ShieldCheck, ShieldX, ShieldAlert, Ear, UserX } from 'lucide-react'
-import { formatMessagePreview, formatXMPPError, forwardedFileName, getBareJid, type BaseMessage, type MentionReference, type Contact, type ContactIdentity, type RoomRole, type RoomAffiliation } from '@fluux/sdk'
+import { formatMessagePreview, formatXMPPError, forwardedFileName, getBareJid, type BaseMessage, type RoomMessage, type MentionReference, type Contact, type ContactIdentity, type RoomRole, type RoomAffiliation } from '@fluux/sdk'
 import { useKeyDecisions } from '@/e2ee/openpgpTrustView'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { Avatar } from '../Avatar'
 import { NickText, NickSentence } from '../NickText'
 import { AvatarLightbox } from '../AvatarLightbox'
-import { MessageToolbar } from './MessageToolbar'
+import { MessageToolbar, type MessageToolbarProps } from './MessageToolbar'
+import { RoomToolbarsPending } from './RoomToolbarGate'
 import { useForwardMessage } from './forwardMessageContext'
 import { useMessageMultiSelect } from './messageMultiSelectContext'
 import { ForwardedCopyCard } from './ForwardedCopyCard'
 import { RoomMessageLinkPreview } from './RoomMessageLinkPreview'
 import { forwardFallbackRange, forwardSourceIds, forwardableText, forwardedCopyFallbackRange, withoutForwardFallback } from '@/utils/forwardMessage'
 import { MessageBody } from './MessageBody'
+import { showsLargeEmoji } from './largeEmoji'
 import { renderQuotePreview } from '@/utils/messageStyles'
 import { deriveCopyBody } from '@/utils/copyMessageBody'
 import { isUndecryptedMessage } from '@/utils/messagePreviewText'
@@ -87,6 +93,7 @@ import { downloadAttachment } from '@/utils/download'
 import { roomMessageLinkFor } from '@/utils/roomMessageLink'
 import { copyToClipboard } from '@/utils/clipboard'
 import { useSavedMessageAction } from './useSavedMessageAction'
+import { RoomReplyQuoteLayout } from './RoomReplyQuoteLayout'
 
 type ReplyQuoteCardStyle = CSSProperties & {
   '--fluux-quote-frame-color': string
@@ -97,6 +104,20 @@ function replyQuoteCardStyle(senderColor: string): ReplyQuoteCardStyle {
     borderColor: senderColor,
     '--fluux-quote-frame-color': senderColor,
   }
+}
+
+// The absolute toolbar contributes nothing to row measurement. Defer only its
+// initial mount so the virtualizer can position the list first. Keep the update
+// local to this boundary and mount even idle controls for keyboard navigation.
+function DeferredMessageToolbar(props: MessageToolbarProps) {
+  const pending = useContext(RoomToolbarsPending)
+  // Chats and rows virtualized in later keep the normal React deferral.
+  const [mountedDuringEntry] = useState(pending)
+  const deferred = useDeferredValue(!mountedDuringEntry, false)
+  const ready = mountedDuringEntry ? !pending : deferred
+  if (!ready && props.isHovered === false && !props.isSelected && !props.interactionHeld
+    && !props.showReactionPicker && !props.showMoreMenu) return null
+  return <MessageToolbar {...props} />
 }
 
 export interface MessageBubbleProps {
@@ -180,6 +201,8 @@ export interface MessageBubbleProps {
   readOnlyActions?: boolean
 
   // Reply context (view-specific rendering)
+  /** Only the live room timeline reserves quote geometry during cache resolution. */
+  roomQuotePending?: boolean
   replyContext?: {
     senderName: string
     senderColor: string
@@ -351,6 +374,10 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   if (prev.senderRole !== next.senderRole) return false
   if (prev.senderAffiliation !== next.senderAffiliation) return false
 
+  if (prev.roomQuotePending !== next.roomQuotePending) return false
+  if (next.roomQuotePending !== undefined && (prev.message.replyTo?.id !== next.message.replyTo?.id ||
+    prev.message.replyTo?.to !== next.message.replyTo?.to)) return false
+
   // Reply context - compare by reference (parent should memoize)
   if (prev.replyContext !== next.replyContext) {
     // If references differ, do deep compare
@@ -441,6 +468,7 @@ export const MessageBubble = memo(function MessageBubble({
   onRetry,
   onMediaLoad,
   readOnlyActions,
+  roomQuotePending,
   replyContext,
   mentions,
   nickname,
@@ -773,12 +801,34 @@ export const MessageBubble = memo(function MessageBubble({
   useEffect(() => { if (!readable) messageMenu.close() }, [readable, messageMenu.close]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const showSenderHeader = showAvatar && !isActionMessage(message.body)
+  const quote = !message.isRetracted && replyContext && (
+    <button
+      type="button"
+      onClick={() => requestMessageTarget(replyContext.messageId)}
+      className="reply-quote-card flex items-start gap-1.5 py-1 pe-2 ps-2 mb-1.5 border-s-2 text-start min-w-0 max-w-full bg-fluux-bg-secondary hover:bg-fluux-hover/50 rounded-e transition-colors cursor-pointer select-none"
+      // Bulk-copy selection frames the reply card with its sender hue.
+      style={replyQuoteCardStyle(replyContext.senderColor)}
+    >
+      <CornerUpRight
+        className="rtl-mirror size-3.5 flex-shrink-0 mt-0.5"
+        style={{ color: replyContext.senderColor }}
+      />
+      <div className="text-sm text-fluux-muted min-w-0 max-w-full flex-1">
+        <span
+          className="font-medium"
+          style={{ color: replyContext.senderColor }}
+        ><NickText nick={replyContext.senderName} /></span>
+        <div className="reply-quote-preview min-w-0 max-w-full [overflow-wrap:anywhere] opacity-75 max-h-16 overflow-hidden">{renderQuotePreview(replyContext.body)}</div>
+      </div>
+    </button>
+  )
   return (
     <div
       ref={bubbleRef}
       data-message-id={message.id}
       data-message-from={senderName}
       data-message-time={formatTime(message.timestamp)}
+      data-message-date={format(message.timestamp, 'yyyy-MM-dd')}
       data-msg-saved-slot={hasSavedAction ? '' : undefined}
       data-message-body={deriveCopyBody(message, t)}
       data-hover-disabled={multiSelectActive || hasKeyboardSelection || isSelected || inThread ? '' : undefined}
@@ -863,7 +913,7 @@ export const MessageBubble = memo(function MessageBubble({
 
       {/* Floating hover toolbar - hidden when user is composing, multi-selecting, or message is retracted */}
       {!message.isRetracted && !multiSelectActive && (
-        <MessageToolbar
+        <DeferredMessageToolbar
           onReaction={handleReaction}
           onReply={onReply}
           onEdit={onEdit}
@@ -964,28 +1014,9 @@ export const MessageBubble = memo(function MessageBubble({
           </div>
         )}
 
-        {/* Reply context - show what message this is replying to (hidden for retracted messages) */}
-        {!message.isRetracted && replyContext && (
-          <button
-            type="button"
-            onClick={() => requestMessageTarget(replyContext.messageId)}
-            className="reply-quote-card flex items-start gap-1.5 py-1 pe-2 ps-2 mb-1.5 border-s-2 text-start min-w-0 max-w-full bg-fluux-bg-secondary hover:bg-fluux-hover/50 rounded-e transition-colors cursor-pointer select-none"
-            // Bulk-copy selection frames the reply card with its sender hue.
-            style={replyQuoteCardStyle(replyContext.senderColor)}
-          >
-            <CornerUpRight
-              className="rtl-mirror size-3.5 flex-shrink-0 mt-0.5"
-              style={{ color: replyContext.senderColor }}
-            />
-            <div className="text-sm text-fluux-muted min-w-0 max-w-full flex-1">
-              <span
-                className="font-medium"
-                style={{ color: replyContext.senderColor }}
-              ><NickText nick={replyContext.senderName} /></span>
-              <div className="reply-quote-preview min-w-0 max-w-full [overflow-wrap:anywhere] opacity-75 max-h-16 overflow-hidden">{renderQuotePreview(replyContext.body)}</div>
-            </div>
-          </button>
-        )}
+        {roomQuotePending !== undefined && message.type === 'groupchat'
+          ? <RoomReplyQuoteLayout message={message as RoomMessage} pending={roomQuotePending}>{quote}</RoomReplyQuoteLayout>
+          : quote}
 
         {/* Collapsible wrapper for long message bodies (media attachments render below so images/videos are never clipped behind "Show more") */}
         <CollapsibleContent messageId={messageRowId(message) ?? message.id} wrapIdentity={wrapIdentity} hasMedia={!!((copyShown && message.attachment) || message.linkPreview)}>
@@ -1007,6 +1038,7 @@ export const MessageBubble = memo(function MessageBubble({
             <MessageBody
               wrapIdentity={wrapIdentity}
               body={shown.body}
+              largeEmoji={showsLargeEmoji(message)}
               isEdited={message.isEdited}
               originalBody={message.originalBody}
               isRetracted={message.isRetracted}
@@ -1324,7 +1356,8 @@ export function buildReplyContext<T extends BaseMessage>(
   getSenderName: (msg: T | undefined, fallbackId: string | undefined) => string,
   getSenderColor: (msg: T | undefined, fallbackId: string | undefined, isDarkMode?: boolean) => string,
   getAvatarInfo: (msg: T | undefined, fallbackId: string | undefined) => { avatarUrl?: string; avatarIdentifier: string },
-  isDarkMode?: boolean
+  isDarkMode?: boolean,
+  t?: (key: string) => string,
 ): MessageBubbleProps['replyContext'] {
   if (!message.replyTo || originalMessage === null || (originalMessage && isSpamModerated(originalMessage))) return undefined
 
@@ -1339,7 +1372,7 @@ export function buildReplyContext<T extends BaseMessage>(
     : undefined
   const body = (originalMessage?.isRetracted && fallbackPreview)
     || (originalMessage ? formatMessagePreview(originalMessage, { dropQuotes: true }) : fallbackPreview)
-    || 'Original message not found'
+    || (t ? t('chat.originalMessageNotFound') : 'Original message not found')
   const { avatarUrl, avatarIdentifier } = getAvatarInfo(originalMessage, fallbackId)
 
   const messageId = (originalMessage?.type === 'groupchat' ? messageRowRef(originalMessage) : originalMessage?.id)

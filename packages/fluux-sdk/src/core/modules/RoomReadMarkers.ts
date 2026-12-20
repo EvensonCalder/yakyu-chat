@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.room_read_markers
-// @hash sha256:c7f5c81eae7f6ac0
+// @hash sha256:7688fea4f62f6c1e
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.room_marker_order sha256:94e91907083437fb
 // @ref default sdk.core.modules.room_read_consent_storage sha256:854a275d824ff59d
@@ -1215,7 +1215,7 @@ export class RoomReadMarkers extends BaseModule {
     void this.refreshConsent(roomJid)
     return () => {}
   }
-  sharingState(roomJid: string): { enabled: boolean; saving: boolean; error?: 'remote' | 'local' | 'upgrade' } {
+  sharingState(roomJid: string): { enabled: boolean; saving: boolean; foregroundPending?: boolean; error?: 'remote' | 'local' | 'upgrade' } {
     return { enabled: this.isEnabledFor(roomJid), saving: false,
       ...(this.refusedConsent.has(this.account()) ? { error: 'local' as const } : {}),
     }

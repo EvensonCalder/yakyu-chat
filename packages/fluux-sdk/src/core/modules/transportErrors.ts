@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.transport_errors
-// @hash sha256:69b308da7d8526ca
+// @hash sha256:b166308f4ea791cb
 // Extracts and humanizes TLS/TCP transport failure classes relayed by the Rust proxy bridge and provides `classifyConnectionError` as the single source of truth mapping raw connection errors to coarse `ConnectionErrorKind` categories for localized UI UX.
 
 /**
@@ -38,9 +38,16 @@ function isConnectionErrorKind(value: unknown): value is ConnectionErrorKind {
 
 /** Connection failure whose category does not depend on its display message. */
 export class ConnectionError extends Error {
-  constructor(message: string, readonly kind: ConnectionErrorKind, options?: ErrorOptions) {
+  /**
+   * Only the person can change the outcome, so reconnection ends rather than repeating it. Read as a
+   * property, never by class: each SDK entry point bundles its own class and a minifier renames it.
+   */
+  readonly settled: boolean
+
+  constructor(message: string, readonly kind: ConnectionErrorKind, options?: ErrorOptions & { settled?: boolean }) {
     super(message, options)
     this.name = 'ConnectionError'
+    this.settled = options?.settled === true
   }
 }
 
@@ -53,6 +60,10 @@ const TRANSPORT_ERROR_MESSAGES: Record<string, string> = {
     "The server's security certificate was issued for a different host. (certificate-name-mismatch)",
   'certificate-untrusted':
     "The server's security certificate is not trusted (self-signed or unknown issuer). (certificate-untrusted)",
+  'certificate-changed':
+    "The server's certificate does not match the saved trust for this account. (certificate-changed)",
+  'certificate-retry-leaf':
+    'The server did not present the certificate just reviewed. Connect again to check the current certificate. (certificate-retry-leaf)',
   certificate:
     "The server's security certificate could not be verified. (certificate)",
   timeout: 'The server did not respond in time. (timeout)',

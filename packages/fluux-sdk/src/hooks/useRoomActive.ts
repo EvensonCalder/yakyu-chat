@@ -1,12 +1,12 @@
 // @scope.file sdk.hooks.use_room_active
-// @hash sha256:21e1f5c1deceb14d
+// @hash sha256:26fd549d42c49eb3
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.hooks.shared.capture_history_target sha256:bb3bfca194039bc5
 // @ref default sdk.hooks.use_polls sha256:92e7cf87426b09fc
 // @ref default sdk.hooks.use_room_management sha256:a93886e1aca7eaa7
 // @ref default sdk.hooks.use_room_moderation sha256:39e0e09ae306441d
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // @ref default sdk.stores.shared.mam_gap sha256:cc78958bdf71e01d
 // @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
@@ -303,8 +303,8 @@ export function useRoomActive() {
   )
 
   const sendChatState = useCallback(
-    async (roomJid: string, state: ChatStateNotification) => {
-      await client.messages.sendChatState(roomJid, state)
+    async (roomJid: string, state: ChatStateNotification, onWritten?: () => void) => {
+      await client.messages.sendChatState(roomJid, state, onWritten)
     },
     [client]
   )

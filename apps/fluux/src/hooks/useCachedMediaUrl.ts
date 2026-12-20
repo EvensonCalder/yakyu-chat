@@ -2,7 +2,7 @@
 // @hash sha256:57710eca6d89eeae
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.react.store_hooks sha256:02e5f8f6ede323b6
 // Performs a strictly network-free cache peek for plain or encrypted attachments so deferred media already present locally can display without leaking requests.
 // Guards async resolutions against stale requests and account scope changes.
 import { useState, useEffect, useMemo } from 'react'

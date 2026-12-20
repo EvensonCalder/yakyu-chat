@@ -1,17 +1,17 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:b540df130d43e9cb
+// @hash sha256:658a907317d8e1fe
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.connection sha256:695901b5840f8b1c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:ea62cd7677a26267
+// @ref default fluux.core_bridge.types sha256:5bf56c8b3a2a2404
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:57724aeb4b1a88c1
 // @ref default fluux.core_bridge.adapter.e2ee sha256:861fb2650429bac9
-// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.core.xmppclient sha256:b72c95f8901751df
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
 // @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
-// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.modules.room_read_markers sha256:7688fea4f62f6c1e
 // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.presence_machine sha256:4a0c1985d7899ca4
@@ -28,8 +28,10 @@
 // @ref.ignore sdk.core.modules.blocking : Method names mirror SDK blocking namespace; dispatches over CoreBridge.
 // @ref.ignore sdk.core.modules.ignore : Method names mirror SDK ignore namespace; dispatches over CoreBridge.
 // @ref.ignore sdk.core.modules.profile : Method names mirror SDK profile namespace; dispatches over CoreBridge.
+// @ref.ignore sdk.core.modules.pinned_conversations : Method names mirror SDK pinnedConversations namespace; dispatches over CoreBridge.
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.core.modules.transport_errors sha256:b166308f4ea791cb
+// @ref default sdk.stores.pinned_store sha256:7d10fe7885571bb7
 // Strangler-fig `XMPPClient`-compatible adapter routing every messaging, MUC, roster, blocking, profile, upload, ignore, poll, raw console, CSI, presence, and OpenPGP E2EE action through `CoreBridge` while projecting live `CoreEvent`s and `AccountSnapshot`s into isolated per-account `SDKStores`.
 
 import {
@@ -73,6 +75,7 @@ import {
   type MessageRowRef,
   type PageInfo,
   type PageRequest,
+  type PinnedConversation,
   type PollData,
   type PollSettings,
   type PresenceContext,
@@ -100,6 +103,7 @@ import {
   type WebPushService,
   type XMPPErrorType,
 } from '@fluux/sdk'
+import { samePins } from '@fluux/sdk/stores'
 import type { PEPItem, PEPPublishOptions } from '@fluux/sdk/xmpp'
 import { XMPPClient } from '@fluux/sdk/core'
 import { roomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
@@ -161,6 +165,7 @@ import type {
   CoreEvent,
   DiscoInfoResponse,
   EntityTimeResponse,
+  FetchPinnedConversationsResponse,
   ForwardedCopyRecord,
   GetCachedAvatarsResponse,
   LastActivityResponse,
@@ -168,6 +173,8 @@ import type {
   MessageReferenceRecord,
   MucAffiliationItem,
   MucBookmarkRecord,
+  PinnedConversationItem,
+  PublishPinnedConversationsResponse,
   RoomInfoResponse,
   SavedMessageItem,
   UploadSlotResponse,
@@ -1072,6 +1079,13 @@ export class CoreBridgeClientAdapter {
   private authenticatedEmittedForSession = false
   private e2eeReadyEmittedForSession = false
   private savedHydratedForJid: string | null = null
+  private pinnedHydratedForJid: string | null = null
+  private pinnedSyncTimer: ReturnType<typeof setTimeout> | null = null
+  private pinnedPublishTimer: ReturnType<typeof setTimeout> | null = null
+  private pinnedSyncEpoch = 0
+  private pinnedPublishing = false
+  private pinnedInFlight: PinnedConversation[] | undefined
+  private pinnedFailures = 0
   private lastHydratedSnapshotRef: AccountSnapshot | null = null
   private lastPresenceKey: string | null = null
   private lastAuthMethod: 'password' | 'fast-token' | null = null
@@ -1084,6 +1098,7 @@ export class CoreBridgeClientAdapter {
   private chatStoreUnsubscribe: (() => void) | null = null
   private roomStoreUnsubscribe: (() => void) | null = null
   private savedStoreUnsubscribe: (() => void) | null = null
+  private pinnedStoreUnsubscribe: (() => void) | null = null
   private connectionStoreUnsubscribe: (() => void) | null = null
   private encryptionSettingsUnsubscribe: (() => void) | null = null
   private roomOpenPgpPrefUnsubscribe: (() => void) | null = null
@@ -1148,8 +1163,9 @@ export class CoreBridgeClientAdapter {
   private readonly roomReadErrors = new Map<string, 'remote' | 'local' | 'upgrade'>()
   private readonly roomReadSharingCache = new Map<
     string,
-    { enabled: boolean; saving: boolean; error?: 'remote' | 'local' | 'upgrade' }
+    { enabled: boolean; saving: boolean; foregroundPending?: boolean; error?: 'remote' | 'local' | 'upgrade' }
   >()
+  private readonly roomReadForegroundPending = new Set<string>()
   private readonly roomReadPeerPositions = new Map<
     string,
     Map<string, { archiveId: string; nick: string; timestampMs?: number }>
@@ -1276,6 +1292,7 @@ export class CoreBridgeClientAdapter {
     if (this.accountJid) {
       this.bindAccountScope(this.accountJid)
       this.syncE2EEPluginRegistrationState(this.accountJid)
+      this.sdkStores.pinned.getState().hydrate()
     }
 
     this.syncTrackedStoreBaselines()
@@ -1564,6 +1581,7 @@ export class CoreBridgeClientAdapter {
       // Defer saved-messages hydration, admin command discovery & pending flush to next tick
       // so synchronous `hydrateFromSnapshot` never blocks first paint or fires synchronous IPC.
       this.deferSavedMessagesSync()
+      this.deferPinnedConversationsSync()
       this.deferAdminCommandDiscovery()
       this.deferServerCapabilitiesAndPushDiscovery()
     }
@@ -1725,6 +1743,187 @@ export class CoreBridgeClientAdapter {
     }, 0)
   }
 
+  /** Pinned conversations PEP sync module backed by Rust Core commands (`urn:xmpp:fluux:pinned-conversations:0`). */
+  readonly pinnedConversations = {
+    fetch: async (): Promise<
+      | { status: 'ok'; pins: PinnedConversation[] }
+      | { status: 'absent' }
+      | { status: 'refused' }
+      | { status: 'unavailable' }
+    > => {
+      if (!this.accountJid) return { status: 'unavailable' }
+      try {
+        const res = await this.bridge.dispatch<FetchPinnedConversationsResponse>({
+          type: 'fetchPinnedConversations',
+          account_jid: this.accountJid,
+        })
+        if (!res || res.status === 'unavailable') return { status: 'unavailable' }
+        if (res.status === 'refused') return { status: 'refused' }
+        if (res.status === 'absent' || !res.found) return { status: 'absent' }
+        const pins: PinnedConversation[] = []
+        const seen = new Set<string>()
+        for (const item of res.items ?? []) {
+          if (item.type !== 'chat' && item.type !== 'room') continue
+          const jid = canonicalBareJid(item.jid)
+          if (!jid || seen.has(jid)) continue
+          seen.add(jid)
+          pins.push({ jid, kind: item.type })
+        }
+        return { status: 'ok', pins }
+      } catch {
+        return { status: 'unavailable' }
+      }
+    },
+
+    publish: async (pins: PinnedConversation[]): Promise<void> => {
+      if (!this.accountJid) throw new Error('Not connected')
+      const items: PinnedConversationItem[] = pins.map((pin) => ({
+        jid: canonicalBareJid(pin.jid),
+        type: pin.kind,
+      }))
+      const res = await this.bridge.dispatch<PublishPinnedConversationsResponse>({
+        type: 'publishPinnedConversations',
+        account_jid: this.accountJid,
+        items,
+      })
+      if (res?.refused) {
+        throw Object.assign(new Error(res.condition ?? 'refused'), {
+          name: 'StanzaError',
+          condition: res.condition ?? 'forbidden',
+        })
+      }
+    },
+  }
+
+  private clearPinnedTimers(): void {
+    if (this.pinnedSyncTimer !== null) {
+      clearTimeout(this.pinnedSyncTimer)
+      this.pinnedSyncTimer = null
+    }
+    if (this.pinnedPublishTimer !== null) {
+      clearTimeout(this.pinnedPublishTimer)
+      this.pinnedPublishTimer = null
+    }
+  }
+
+  private deferPinnedConversationsSync(): void {
+    if (this.destroyed || !this.accountJid || !this.connected) return
+    if (this.pinnedSyncTimer !== null) {
+      clearTimeout(this.pinnedSyncTimer)
+    }
+    this.pinnedSyncTimer = setTimeout(() => {
+      this.pinnedSyncTimer = null
+      if (this.destroyed || !this.accountJid || !this.connected) return
+      void this.refreshPinnedConversations()
+    }, 0)
+  }
+
+  private schedulePinnedPublish(delayMs = 1_000): void {
+    if (this.destroyed || !this.accountJid || !this.connected) return
+    if (this.pinnedPublishTimer !== null) {
+      clearTimeout(this.pinnedPublishTimer)
+    }
+    this.pinnedPublishTimer = setTimeout(() => {
+      this.pinnedPublishTimer = null
+      void this.publishPinnedConversations()
+    }, delayMs)
+  }
+
+  private async refreshPinnedConversations(): Promise<void> {
+    if (this.destroyed || !this.accountJid || !this.connected) return
+    const targetJid = this.accountJid
+    if (this.pinnedHydratedForJid === targetJid) {
+      if (this.sdkStores.pinned.getState().synced && this.sdkStores.pinned.getState().dirty) {
+        this.schedulePinnedPublish(0)
+      }
+      return
+    }
+    this.pinnedHydratedForJid = targetJid
+    const mine = this.pinnedSyncEpoch
+    const store = this.sdkStores.pinned.getState()
+    store.setSynced(false)
+    const result = await this.pinnedConversations.fetch()
+    if (this.destroyed || mine !== this.pinnedSyncEpoch || this.accountJid !== targetJid) return
+    if (result.status === 'unavailable') {
+      if (this.pinnedHydratedForJid === targetJid) {
+        this.pinnedHydratedForJid = null
+      }
+      return
+    }
+    if (result.status === 'refused') {
+      this.sdkStores.pinned.getState().setRefused(true)
+      this.sdkStores.pinned.getState().setSynced(true)
+      return
+    }
+    this.sdkStores.pinned.getState().setRefused(false)
+    if (result.status === 'absent') {
+      this.sdkStores.pinned.getState().seed()
+    } else {
+      this.sdkStores.pinned.getState().reconcile(result.pins)
+    }
+    this.sdkStores.pinned.getState().setSynced(true)
+    if (this.sdkStores.pinned.getState().dirty) {
+      this.schedulePinnedPublish(0)
+    }
+  }
+
+  private async publishPinnedConversations(): Promise<void> {
+    const s = this.sdkStores.pinned.getState()
+    if (this.destroyed || this.pinnedPublishing || !s.synced || s.refused || !s.dirty || !this.connected) {
+      return
+    }
+    const mine = this.pinnedSyncEpoch
+    const sent = s.pins
+    this.pinnedPublishing = true
+    this.pinnedInFlight = sent
+    try {
+      await this.pinnedConversations.publish(sent)
+      if (this.destroyed || mine !== this.pinnedSyncEpoch) return
+      this.pinnedFailures = 0
+      this.sdkStores.pinned.getState().markPublished(sent)
+    } catch (error) {
+      if (this.destroyed || mine !== this.pinnedSyncEpoch) return
+      if ((error as { name?: unknown } | null)?.name === 'StanzaError') {
+        this.sdkStores.pinned.getState().setRefused(true)
+        return
+      }
+      this.pinnedFailures += 1
+      if (this.pinnedPublishTimer === null && this.pinnedFailures <= 3) {
+        this.schedulePinnedPublish(30_000)
+      }
+    } finally {
+      if (mine === this.pinnedSyncEpoch) {
+        this.pinnedPublishing = false
+        this.pinnedInFlight = undefined
+        if (this.sdkStores.pinned.getState().dirty && this.pinnedPublishTimer === null && this.pinnedFailures === 0) {
+          this.schedulePinnedPublish(1_000)
+        }
+      }
+    }
+  }
+
+  private handlePinnedConversationsUpdated(items: PinnedConversationItem[]): void {
+    const pins: PinnedConversation[] = []
+    const seen = new Set<string>()
+    for (const item of items) {
+      if (item.type !== 'chat' && item.type !== 'room') continue
+      const jid = canonicalBareJid(item.jid)
+      if (!jid || seen.has(jid)) continue
+      seen.add(jid)
+      pins.push({ jid, kind: item.type })
+    }
+    this.emitSDK('pinned:synced', { pins })
+    const store = this.sdkStores.pinned.getState()
+    if (this.pinnedInFlight && samePins(pins, this.pinnedInFlight)) {
+      store.markPublished(this.pinnedInFlight)
+      return
+    }
+    store.reconcile(pins)
+    if (this.sdkStores.pinned.getState().synced && this.sdkStores.pinned.getState().dirty) {
+      this.schedulePinnedPublish(1_000)
+    }
+  }
+
   /** Fetch saved messages from Rust Core and reconcile them into `sdkStores.saved`. */
   async hydrateSavedMessages(): Promise<void> {
     if (this.destroyed || !this.accountJid) return
@@ -1788,6 +1987,7 @@ export class CoreBridgeClientAdapter {
       this.capabilitiesAndPushDiscoveredForSession = false
       this.savedHydratedForJid = null
       this.savedHydrationInFlight = null
+      this.pinnedHydratedForJid = null
       this.lastHydratedSnapshotRef = null
       this.activeConversationMamQueried.clear()
       this.activeConversationMamInFlight.clear()
@@ -1814,6 +2014,7 @@ export class CoreBridgeClientAdapter {
         this.roomReadSentWatermarks.clear()
         this.roomReadConsentInFlight.clear()
         this.roomReadConsentLastFetchedAt.clear()
+        this.roomReadForegroundPending.clear()
         this.roomReadForegroundRefreshInFlight = null
         this.clearAllPrivateMdsTimers()
         this.lastPublishedPrivateMds.clear()
@@ -1826,6 +2027,11 @@ export class CoreBridgeClientAdapter {
           clearTimeout(this.savedSyncTimer)
           this.savedSyncTimer = null
         }
+        this.pinnedSyncEpoch += 1
+        this.pinnedPublishing = false
+        this.pinnedInFlight = undefined
+        this.pinnedFailures = 0
+        this.clearPinnedTimers()
         if (this.adminDiscoveryTimer !== null) {
           clearTimeout(this.adminDiscoveryTimer)
           this.adminDiscoveryTimer = null
@@ -1851,6 +2057,8 @@ export class CoreBridgeClientAdapter {
           this.sdkStores.events.getState().reset()
           this.sdkStores.blocking.getState().reset()
           this.sdkStores.ignore.getState().rehydrate()
+          this.sdkStores.pinned.getState().reset()
+          this.sdkStores.pinned.getState().hydrate()
           this.sdkStores.saved.getState().reset()
           this.sdkStores.search.getState().clearSearch()
           this.sdkStores.console.getState().reset()
@@ -1954,7 +2162,11 @@ export class CoreBridgeClientAdapter {
       }
 
       try {
-        await this.bridge.dispatch({ type: 'connect', account_jid: jid })
+        await this.bridge.dispatch({
+          type: 'connect',
+          account_jid: jid,
+          ...(options.certificateApproval ? { certificate_approval: options.certificateApproval } : {}),
+        })
       } catch (err) {
         if (this.destroyed || gen !== this.connectGeneration) return
         const msg = err instanceof Error ? err.message : String(err)
@@ -2036,6 +2248,7 @@ export class CoreBridgeClientAdapter {
     this.emitAuthenticatedOnce(jid)
     this.emitE2EEReadyOnce()
     this.deferSavedMessagesSync()
+    this.deferPinnedConversationsSync()
     this.deferAdminCommandDiscovery()
     this.deferServerCapabilitiesAndPushDiscovery()
     this.deferBackgroundAvatarHydration()
@@ -2158,6 +2371,7 @@ export class CoreBridgeClientAdapter {
     this.lastPublishedPrivateMds.clear()
     this.roomReadConsentInFlight.clear()
     this.roomReadConsentLastFetchedAt.clear()
+    this.roomReadForegroundPending.clear()
     this.roomReadForegroundRefreshInFlight = null
     this.cancelStartupReconnect()
     this.connected = false
@@ -2467,6 +2681,10 @@ export class CoreBridgeClientAdapter {
       clearTimeout(this.savedSyncTimer)
       this.savedSyncTimer = null
     }
+    this.pinnedSyncEpoch += 1
+    this.pinnedPublishing = false
+    this.pinnedInFlight = undefined
+    this.clearPinnedTimers()
     if (this.adminDiscoveryTimer !== null) {
       clearTimeout(this.adminDiscoveryTimer)
       this.adminDiscoveryTimer = null
@@ -2486,6 +2704,7 @@ export class CoreBridgeClientAdapter {
     this.previewRoomMessageInFlight.clear()
     this.roomReadConsentInFlight.clear()
     this.roomReadConsentLastFetchedAt.clear()
+    this.roomReadForegroundPending.clear()
     this.roomReadForegroundRefreshInFlight = null
     this.localSnapshotHydratedListeners.clear()
     this.rejectAllPendingRoomJoins('Client destroyed')
@@ -2508,6 +2727,8 @@ export class CoreBridgeClientAdapter {
     this.roomStoreUnsubscribe = null
     this.savedStoreUnsubscribe?.()
     this.savedStoreUnsubscribe = null
+    this.pinnedStoreUnsubscribe?.()
+    this.pinnedStoreUnsubscribe = null
     this.connectionStoreUnsubscribe?.()
     this.connectionStoreUnsubscribe = null
     this.encryptionSettingsUnsubscribe?.()
@@ -2951,11 +3172,14 @@ export class CoreBridgeClientAdapter {
     sendChatState: async (
       to: string,
       state: ChatStateNotification,
-      options?: { isGroupchat?: boolean },
+      optionsOrOnWritten?: { isGroupchat?: boolean } | (() => void),
+      maybeOnWritten?: () => void,
     ): Promise<void> => {
       if (this.chatStatesAllowedCheck && !this.chatStatesAllowedCheck(this.accountJid)) {
         return
       }
+      const options = typeof optionsOrOnWritten === 'function' ? undefined : optionsOrOnWritten
+      const onWritten = typeof optionsOrOnWritten === 'function' ? optionsOrOnWritten : maybeOnWritten
       const targetJid = canonicalBareJid(to)
       const isGroupchat = this.resolveIsGroupchat(targetJid, options?.isGroupchat)
       await this.bridge.dispatch({
@@ -2965,6 +3189,7 @@ export class CoreBridgeClientAdapter {
         state: state as ChatState,
         is_groupchat: isGroupchat,
       })
+      onWritten?.()
     },
 
     markDisplayed: async (
@@ -4903,6 +5128,7 @@ export class CoreBridgeClientAdapter {
       })
       await this.rooms.removeBookmark(cleanRoom).catch(() => {})
       this.sdkStores.room.getState().removeRoom(cleanRoom)
+      this.sdkStores.pinned.getState().unpin(cleanRoom)
     },
 
     queryRoomFeatures: async (roomJid: string): Promise<RoomFeatures> => {
@@ -6580,19 +6806,31 @@ export class CoreBridgeClientAdapter {
     },
     sharingState: (
       roomJid: string,
-    ): { enabled: boolean; saving: boolean; error?: 'remote' | 'local' | 'upgrade' } => {
+    ): { enabled: boolean; saving: boolean; foregroundPending?: boolean; error?: 'remote' | 'local' | 'upgrade' } => {
       const cleanRoom = canonicalBareJid(roomJid)
       const enabled = this.roomReadMarkers.isEnabledFor(cleanRoom)
       const saving = this.roomReadSaving.has(cleanRoom)
       const error = this.roomReadErrors.get(cleanRoom)
-      if (!saving && !error) {
+      const foregroundPending = !saving && !error && this.roomReadForegroundPending.has(cleanRoom)
+      if (!saving && !error && !foregroundPending) {
         return enabled ? ROOM_SHARING_ENABLED : ROOM_SHARING_DISABLED
       }
       const prev = this.roomReadSharingCache.get(cleanRoom)
-      if (prev && prev.enabled === enabled && prev.saving === saving && prev.error === error) {
+      if (
+        prev &&
+        prev.enabled === enabled &&
+        prev.saving === saving &&
+        prev.error === error &&
+        Boolean(prev.foregroundPending) === foregroundPending
+      ) {
         return prev
       }
-      const next = Object.freeze({ enabled, saving, ...(error ? { error } : {}) })
+      const next = Object.freeze({
+        enabled,
+        saving,
+        ...(foregroundPending ? { foregroundPending: true } : {}),
+        ...(error ? { error } : {}),
+      })
       this.roomReadSharingCache.set(cleanRoom, next)
       return next
     },
@@ -6944,6 +7182,7 @@ export class CoreBridgeClientAdapter {
     reload: async (): Promise<void> => {
       this.roomReadConsentLastFetchedAt.clear()
       this.roomReadConsentInFlight.clear()
+      this.roomReadForegroundPending.clear()
       this.roomReadForegroundRefreshInFlight = null
       if (this.accountJid) {
         this.roomReadConsentAccount = null
@@ -6969,10 +7208,20 @@ export class CoreBridgeClientAdapter {
         })
       if (rooms.length === 0) return
       if (rooms.length === 1) {
-        await this.roomReadMarkers.refreshConsent(rooms[0], { force }).catch(() => {})
+        const onlyRoom = rooms[0]
+        this.roomReadForegroundPending.add(onlyRoom)
+        this.notifyRoomReadListeners()
+        try {
+          await this.roomReadMarkers.refreshConsent(onlyRoom, { force }).catch(() => {})
+        } finally {
+          this.roomReadForegroundPending.delete(onlyRoom)
+          this.notifyRoomReadListeners()
+        }
         return
       }
       const targetAccount = this.accountJid
+      for (const room of rooms) this.roomReadForegroundPending.add(room)
+      this.notifyRoomReadListeners()
       const run = (async () => {
         const entries: Array<{ room: string; iqXml: string }> = []
         for (let i = 0; i < rooms.length; i += 1) {
@@ -7045,6 +7294,11 @@ export class CoreBridgeClientAdapter {
         if (this.roomReadForegroundRefreshInFlight === run) {
           this.roomReadForegroundRefreshInFlight = null
         }
+        let cleared = false
+        for (const room of rooms) {
+          if (this.roomReadForegroundPending.delete(room)) cleared = true
+        }
+        if (cleared) this.notifyRoomReadListeners()
       })
       this.roomReadForegroundRefreshInFlight = run
       return run
@@ -7056,6 +7310,7 @@ export class CoreBridgeClientAdapter {
       this.roomReadSharingCache.clear()
       this.roomReadConsentInFlight.clear()
       this.roomReadConsentLastFetchedAt.clear()
+      this.roomReadForegroundPending.clear()
       this.roomReadForegroundRefreshInFlight = null
       if (clearSuppression) {
         this.roomReadSuppressedOff.clear()
@@ -9790,6 +10045,13 @@ export class CoreBridgeClientAdapter {
     this.savedStoreUnsubscribe = this.sdkStores.saved.subscribe(() => {
       this.handleSavedStoreMutation()
     })
+    this.pinnedStoreUnsubscribe = this.sdkStores.pinned.subscribe((next, previous) => {
+      if (this.destroyed || !this.accountJid) return
+      if (next.pins !== previous.pins && next.dirty) {
+        this.pinnedFailures = 0
+        this.schedulePinnedPublish(1_000)
+      }
+    })
     this.lastServerSupportsMam = this.supportsMAM()
     this.connectionStoreUnsubscribe = this.sdkStores.connection.subscribe(() => {
       if (this.destroyed || !this.accountJid) return
@@ -10045,6 +10307,10 @@ export class CoreBridgeClientAdapter {
       }
       case 'savedMessagesUpdated': {
         this.syncSavedBaseline()
+        break
+      }
+      case 'pinnedConversationsUpdated': {
+        this.handlePinnedConversationsUpdated(event.items ?? [])
         break
       }
       case 'connectionChanged': {
@@ -10315,6 +10581,7 @@ export class CoreBridgeClientAdapter {
           this.deferBackgroundAvatarHydration()
           void this.hydrateSavedMessages()
           this.handleSavedStoreMutation()
+          this.deferPinnedConversationsSync()
           const activeChat = this.sdkStores.chat.getState().activeConversationId
           if (activeChat) {
             this.maybeAutoFetchActiveMam('chat', activeChat)
@@ -10329,6 +10596,8 @@ export class CoreBridgeClientAdapter {
           this.capabilitiesAndPushDiscoveredForSession = false
           if (event.status.state === 'disconnected') {
             this.authenticatedEmittedForSession = false
+            this.pinnedHydratedForJid = null
+            this.clearPinnedTimers()
             this.activeConversationMamQueried.clear()
             this.activeConversationMamInFlight.clear()
             this.rejectAllPendingRoomJoins('Disconnected')

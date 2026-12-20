@@ -3,17 +3,17 @@
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.config sha256:afb86021d15dd616
 // @ref default yakyu_cli.media sha256:94b1fec2e15e3eb9
-// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
-// @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.session sha256:35e442692f07d00c
-// @ref default yakyu_core.protocol sha256:698fd670fd629421
+// @ref default yakyu_core.runtime sha256:3bc9d7a087455320
+// @ref default yakyu_core.error sha256:9e4fb8da1c8a73d8
+// @ref default yakyu_core.session sha256:1373f37626796b03
+// @ref default yakyu_core.protocol sha256:d6e143b43f1a13a6
 // @ref default yakyu_core.export sha256:9c9643b8acbe27c0
-// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_core.lib sha256:e8dcb231749dfbdb
 // @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // @ref default yakyu_store.models sha256:51c023e139129147
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
-// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
+// @ref default yakyu_xmpp.transport_native sha256:d36576d6a41edeee
 // Dedicated background Tokio actor owning `YakyuRuntime` for the ratatui TUI. Keeps the main UI loop 100% non-blocking, runs cancel-safe multi-account XMPP pumping (`poll_account_event` -> uncancellable `process_account_event`), manages XEP-0199 keepalive pings and exponential-backoff auto-reconnect, enforces restore-first PEP identity probing during login, and offloads media/clipboard/export I/O to independent worker tasks.
 
 use std::collections::{BTreeMap, HashMap};
